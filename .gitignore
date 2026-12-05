@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+coverage/
+*.log
+.DS_Store
+.idea/
+.vscode/
+backend/prisma/dev.db*
+frontend/public/media/posts/videos/*
+!frontend/public/media/posts/videos/.gitkeep
