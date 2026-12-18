@@ -84,3 +84,10 @@ jobs:
             *-ci.log
             frontend/playwright-report/
             frontend/test-results/
+
+
+  # Call CD from the exact tested commit, not a workflow on main.
+  delivery:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/week2-ci-cd'
+    uses: ./.github/workflows/deploy.yml

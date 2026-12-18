@@ -1,32 +1,68 @@
 name: MusNews CD
 on:
-  workflow_run:
-    workflows: ["MusNews CI"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: musnews-production
-  cancel-in-progress: false
 jobs:
+  staging:
+    name: Temporary deployment and monitoring
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy exact tested revision and verify monitoring
+        run: bash deploy/staging.sh
+      - name: Install browser for dashboard evidence
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Capture Grafana dashboard
+        continue-on-error: true
+        run: |
+          npm ci --include=dev
+          npx playwright install --with-deps chromium
+          set -a
+          source "$RUNNER_TEMP/musnews-staging.env"
+          set +a
+          node deploy/capture-grafana.mjs
+      - name: Collect logs and stop temporary deployment
+        if: always()
+        run: bash deploy/staging.sh --cleanup
+      - name: Save deployment and monitoring evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: musnews-deploy-evidence
+          path: staging-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    name: Remote deployment (optional)
+    needs: staging
+    # Disabled by default; enable only when the team actually has its server.
+    if: vars.MUSNEWS_REMOTE_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/week2-ci-cd'
+    concurrency:
+      group: musnews-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Skip a superseded main revision
+      - name: Skip a superseded week2-ci-cd revision
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.workflow_run.head_sha }}
+          REVISION: ${{ github.sha }}
         run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/week2-ci-cd" --jq .object.sha)
           if [[ "$current" == "$REVISION" ]]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "deploy=false" >> "$GITHUB_OUTPUT"; fi
       - name: SSH setup and exact tested release
         if: steps.freshness.outputs.deploy == 'true'
@@ -35,7 +71,7 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REVISION: ${{ github.event.workflow_run.head_sha }}
+          REVISION: ${{ github.sha }}
         run: |
           set -Eeuo pipefail
           [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]

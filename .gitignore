@@ -14,3 +14,5 @@ frontend/public/media/posts/videos/*
 
 frontend/test-results/
 frontend/playwright-report/
+
+/staging-evidence/
