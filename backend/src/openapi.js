@@ -43,3 +43,17 @@ openapi.paths['/posts'].get.parameters = [
   { name: 'category', in: 'query', schema: { type: 'string', enum: ['NEWS', 'RELEASE', 'ANNOUNCEMENT'] } },
 ];
 openapi.paths['/bookmarks'].get.parameters = pagingParameters(20);
+
+
+// Week 3: event IDs make retries idempotent; only aggregate analytics are exposed.
+openapi.paths['/posts/{id}/read'] = { post: {
+  ...operation('Зафиксировать открытие опубликованной новости', 'post'),
+  parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+  requestBody: { required: true, content: { 'application/json': { schema: {
+    type: 'object', required: ['eventId'], properties: { eventId: { type: 'string', format: 'uuid' } },
+  } } } },
+} };
+openapi.paths['/admin/analytics'] = { get: {
+  ...operation('Сводка открытий по публикациям (только администратор)', 'get', true),
+  parameters: [{ name: 'days', in: 'query', schema: { type: 'string', enum: ['7', '30'], default: '7' } }],
+} };

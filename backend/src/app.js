@@ -4,6 +4,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { homeRouter } from './modules/home/home.routes.js';
+import { invalidateHomeCache } from './modules/home/home.service.js';
 import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
 import { profileRouter } from './modules/profile/profile.routes.js';
 import { artistsRouter } from './modules/artists/artists.routes.js';
@@ -32,6 +33,16 @@ if (process.env.TRUST_PROXY === '2') app.set('trust proxy', 2);
 app.use(requestLogger);
 app.use(cors({ origin(origin, callback) { callback(null, !origin || allowedOrigins.has(origin)); } }));
 app.use(express.json({ limit: '1mb' }));
+// Invalidate public data after successful content mutations, including RSS import.
+app.use('/api/v1', (request, response, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
+    && !/^\/posts\/[^/]+\/read\/?$/.test(request.path)) {
+    response.once('finish', () => {
+      if (response.statusCode >= 200 && response.statusCode < 300) invalidateHomeCache();
+    });
+  }
+  next();
+});
 
 app.get('/api/v1/health', (request, response) => {
   response.json({ data: { status: 'ok', service: 'musnews-api' } });

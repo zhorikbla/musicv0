@@ -9,6 +9,11 @@ export async function loadPost(id, token, signal) {
   return payload.data.post;
 }
 
+export async function recordPostRead(id, eventId, token, signal) {
+  const payload = await apiRequest(`/posts/${id}/read`, { method: 'POST', token, signal, body: { eventId } });
+  return payload.data;
+}
+
 export function saveReaction(postId, optionId, token) {
   return apiRequest(`/posts/${postId}/reaction`, { method: 'PUT', token, body: { optionId } });
 }

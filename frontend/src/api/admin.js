@@ -8,3 +8,9 @@ export async function loadAdminOverview(token, query = '') {
 export function adminMutation(path, method, body, token) {
   return apiRequest(`/admin${path}`, { method, token, body });
 }
+
+
+export async function loadReadAnalytics(token, days, signal) {
+  const payload = await apiRequest(`/admin/analytics?days=${days}`, { token, signal });
+  return payload.data;
+}

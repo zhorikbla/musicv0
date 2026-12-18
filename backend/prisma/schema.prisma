@@ -297,6 +297,7 @@ model Post {
   reactionOptions   ReactionOption[]
   reactions         Reaction[]
   bookmarks         Bookmark[]
+  reads             PostRead[]
 
   @@unique([rssSourceId, rssItemKey])
   @@index([publishedAt])
@@ -306,6 +307,19 @@ model Post {
   @@index([communityAuthorId])
   @@index([adminAuthorId])
   @@map("posts")
+}
+
+// Opening events contain no persistent reader identity.
+model PostRead {
+  id            String   @id @db.Uuid
+  postId        String   @db.Uuid
+  authenticated Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  post          Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, postId])
+  @@index([postId])
+  @@map("post_reads")
 }
 
 model PostMedia {

@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { getReadAnalytics } from '../analytics/analytics.controller.js';
 import { actions, deleteReaction, overview, patchArtist, patchCity, patchCommunity, patchCommunityRequest, patchEventModeration, patchEventStatus, patchPostModeration, patchUser, patchVenue, patchVerification, postArtist, postCity, postCommunity, postVenue, putChart, putFeaturedBlock } from './admin.controller.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
 adminRouter.get('/overview', overview);
+adminRouter.get('/analytics', getReadAnalytics);
 adminRouter.patch('/users/:id', patchUser);
 adminRouter.post('/artists', postArtist);
 adminRouter.patch('/artists/:id', patchArtist);

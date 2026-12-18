@@ -1,4 +1,5 @@
 import { prisma } from '../../config/prisma.js';
+import { createAsyncCache } from '../../utils/async-cache.js';
 
 const ARTIST_SLUGS = ['cardinparis', 'lildrughill', 'scally-milano', '9mice', 'kai-angel'];
 const COMMUNITY_SLUGS = ['shmani-sound', 'viper-world', 'autism-gang'];
@@ -80,7 +81,7 @@ const featuredLabels = {
   CONCERT90: 'КОНЦЕРТ90',
 };
 
-export async function getHomeData() {
+async function fetchHomeData() {
   const [artists, communities, events, charts, featuredBlocks] = await Promise.all([
     prisma.artist.findMany({
       where: { slug: { in: ARTIST_SLUGS } },
@@ -185,3 +186,10 @@ export async function getHomeData() {
     })),
   };
 }
+
+
+// /home is public and contains no per-user fields. Never cache personalized feeds.
+const homeCache = createAsyncCache(fetchHomeData, { ttlMs: 10000 });
+export const getCachedHomeData = () => homeCache.get();
+export const invalidateHomeCache = () => homeCache.invalidate();
+export async function getHomeData() { return (await getCachedHomeData()).data; }
