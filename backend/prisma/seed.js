@@ -41,6 +41,7 @@ const ids = {
   albumExternal: '71000000-0000-4000-8000-000000000002',
   chartTracks: '80000000-0000-4000-8000-000000000001',
   chartAlbums: '80000000-0000-4000-8000-000000000002',
+  communityRequest: '92000000-0000-4000-8000-000000000001',
 };
 
 const fixedDate = (value) => new Date(value);
@@ -460,6 +461,33 @@ async function seedSystemData() {
       details: { reason: 'Демонстрация мягкого удаления', demo: true },
     },
   });
+
+  await prisma.communityRequest.upsert({
+    where: { id: ids.communityRequest },
+    update: {},
+    create: {
+      id: ids.communityRequest,
+      userId: ids.listener,
+      type: 'MUSIC_COLLECTIVE',
+      requestedName: 'Нулевая Волна',
+      requestedSlug: 'nulevaya-volna',
+      description: 'Демонстрационная заявка на музыкальное объединение.',
+    },
+  });
+
+  const featuredBlocks = [
+    { type: 'ARTIST90', title: 'KAI ANGEL', subtitle: 'артист недели', imagePath: '/media/artists/kai-angel.jpg', imageAlt: 'Kai Angel', imagePosition: 'center 28%', variant: null },
+    { type: 'TRACK90', title: 'Вирт', subtitle: 'Scally Milano feat. cardinparis', imagePath: '/media/albums/scally-milano-emotions.jpg', imageAlt: 'Обложка трека недели', imagePosition: 'center', variant: 'compact' },
+    { type: 'ALBUM90', title: 'NITROUS', subtitle: 'Don Toliver', imagePath: '/media/albums/don-toliver-nitrous.jpg', imageAlt: 'Обложка альбома NITROUS', imagePosition: 'center', variant: null },
+    { type: 'CONCERT90', title: 'echotypes', subtitle: '11 декабря · fābula HQ', imagePath: '/media/events/echotypes-fabula-11-december.jpg', imageAlt: 'Афиша echotypes', imagePosition: 'center', variant: null },
+  ];
+  for (const [index, block] of featuredBlocks.entries()) {
+    await prisma.featuredBlock.upsert({
+      where: { type: block.type },
+      update: { ...block, updatedBy: ids.admin },
+      create: { id: `93000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, ...block, updatedBy: ids.admin },
+    });
+  }
 }
 
 async function main() {

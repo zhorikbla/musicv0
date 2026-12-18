@@ -86,58 +86,68 @@ enum ChartItemType {
   ALBUM
 }
 
+enum FeaturedBlockType {
+  ARTIST90
+  TRACK90
+  ALBUM90
+  CONCERT90
+}
+
 model User {
-  id                     String               @id @default(uuid()) @db.Uuid
-  username               String               @unique
-  email                  String               @unique
-  passwordHash           String
-  role                   UserRole             @default(USER)
-  status                 UserStatus           @default(ACTIVE)
-  bio                    String?
-  avatarPath             String?
-  theme                  Theme                @default(DARK)
-  createdAt              DateTime             @default(now())
-  updatedAt              DateTime             @updatedAt
-  artist                 Artist?
-  ownedCommunity         Community?
-  verificationRequests   ArtistVerification[] @relation("VerificationRequester")
-  reviewedVerifications  ArtistVerification[] @relation("VerificationReviewer")
-  artistSubscriptions    ArtistSubscription[]
-  communitySubscriptions CommunitySubscription[]
-  adminPosts             Post[]               @relation("PostAdminAuthor")
-  moderatedPosts         Post[]               @relation("PostModerator")
-  removedReactionOptions ReactionOption[]     @relation("ReactionOptionModerator")
-  reactions              Reaction[]
-  bookmarks              Bookmark[]
-  adminEvents            Event[]              @relation("EventAdminOwner")
-  approvedEvents         Event[]              @relation("EventApprover")
-  eventAttendances       EventAttendance[]
-  eventSubscriptions     EventSubscription[]
-  updatedCharts          Chart[]
-  notifications          Notification[]
-  adminActions           AdminAction[]
+  id                        String                  @id @default(uuid()) @db.Uuid
+  username                  String                  @unique
+  email                     String                  @unique
+  passwordHash              String
+  role                      UserRole                @default(USER)
+  status                    UserStatus              @default(ACTIVE)
+  bio                       String?
+  avatarPath                String?
+  theme                     Theme                   @default(DARK)
+  createdAt                 DateTime                @default(now())
+  updatedAt                 DateTime                @updatedAt
+  artist                    Artist?
+  ownedCommunity            Community?
+  verificationRequests      ArtistVerification[]    @relation("VerificationRequester")
+  reviewedVerifications     ArtistVerification[]    @relation("VerificationReviewer")
+  communityRequests         CommunityRequest[]      @relation("CommunityRequestRequester")
+  reviewedCommunityRequests CommunityRequest[]      @relation("CommunityRequestReviewer")
+  artistSubscriptions       ArtistSubscription[]
+  communitySubscriptions    CommunitySubscription[]
+  adminPosts                Post[]                  @relation("PostAdminAuthor")
+  moderatedPosts            Post[]                  @relation("PostModerator")
+  removedReactionOptions    ReactionOption[]        @relation("ReactionOptionModerator")
+  reactions                 Reaction[]
+  bookmarks                 Bookmark[]
+  adminEvents               Event[]                 @relation("EventAdminOwner")
+  approvedEvents            Event[]                 @relation("EventApprover")
+  eventAttendances          EventAttendance[]
+  eventSubscriptions        EventSubscription[]
+  updatedCharts             Chart[]
+  notifications             Notification[]
+  adminActions              AdminAction[]
+  updatedFeaturedBlocks     FeaturedBlock[]         @relation("FeaturedBlockUpdater")
 
   @@map("users")
 }
 
 model Artist {
-  id             String                @id @default(uuid()) @db.Uuid
-  userId         String?               @unique @db.Uuid
+  id             String               @id @default(uuid()) @db.Uuid
+  userId         String?              @unique @db.Uuid
   name           String
-  slug           String                @unique
+  slug           String               @unique
   bio            String?
   avatarPath     String?
   coverPath      String?
-  isVerified     Boolean               @default(false)
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
-  user           User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  isVerified     Boolean              @default(false)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   verifications  ArtistVerification[]
   links          ArtistLink[]
   subscriptions  ArtistSubscription[]
-  authoredPosts  Post[]                @relation("PostArtistAuthor")
+  authoredPosts  Post[]               @relation("PostArtistAuthor")
   mentionedPosts PostArtist[]
-  ownedEvents    Event[]               @relation("EventArtistOwner")
+  ownedEvents    Event[]              @relation("EventArtistOwner")
   events         EventArtist[]
   tracks         Track[]
   albums         Album[]
@@ -147,23 +157,37 @@ model Artist {
 }
 
 model ArtistVerification {
-  id              String             @id @default(uuid()) @db.Uuid
-  userId          String             @db.Uuid
-  artistId        String?            @db.Uuid
+  id              String                   @id @default(uuid()) @db.Uuid
+  userId          String                   @db.Uuid
+  artistId        String?                  @db.Uuid
   requestedName   String
   bio             String?
-  status          VerificationStatus @default(PENDING)
+  status          VerificationStatus       @default(PENDING)
   rejectionReason String?
-  reviewedBy      String?            @db.Uuid
-  createdAt       DateTime           @default(now())
+  reviewedBy      String?                  @db.Uuid
+  createdAt       DateTime                 @default(now())
   reviewedAt      DateTime?
-  user            User               @relation("VerificationRequester", fields: [userId], references: [id], onDelete: Cascade)
-  artist          Artist?            @relation(fields: [artistId], references: [id], onDelete: SetNull)
-  reviewer        User?              @relation("VerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  user            User                     @relation("VerificationRequester", fields: [userId], references: [id], onDelete: Cascade)
+  artist          Artist?                  @relation(fields: [artistId], references: [id], onDelete: SetNull)
+  reviewer        User?                    @relation("VerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  links           ArtistVerificationLink[]
 
   @@index([userId, status])
   @@index([status, createdAt])
   @@map("artist_verifications")
+}
+
+model ArtistVerificationLink {
+  id             String             @id @default(uuid()) @db.Uuid
+  verificationId String             @db.Uuid
+  platform       String
+  url            String
+  sortOrder      Int                @default(0)
+  verification   ArtistVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@unique([verificationId, platform, url])
+  @@index([verificationId, sortOrder])
+  @@map("artist_verification_links")
 }
 
 model ArtistLink {
@@ -201,6 +225,26 @@ model Community {
   @@map("communities")
 }
 
+model CommunityRequest {
+  id              String             @id @default(uuid()) @db.Uuid
+  userId          String             @db.Uuid
+  type            CommunityType
+  requestedName   String
+  requestedSlug   String
+  description     String?
+  status          VerificationStatus @default(PENDING)
+  rejectionReason String?
+  reviewedBy      String?            @db.Uuid
+  createdAt       DateTime           @default(now())
+  reviewedAt      DateTime?
+  user            User               @relation("CommunityRequestRequester", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer        User?              @relation("CommunityRequestReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("community_requests")
+}
+
 model ArtistSubscription {
   userId    String   @db.Uuid
   artistId  String   @db.Uuid
@@ -214,11 +258,11 @@ model ArtistSubscription {
 }
 
 model CommunitySubscription {
-  userId     String    @db.Uuid
-  communityId String   @db.Uuid
-  createdAt  DateTime  @default(now())
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  community  Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String    @db.Uuid
+  communityId String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 
   @@id([userId, communityId])
   @@index([communityId])
@@ -226,30 +270,30 @@ model CommunitySubscription {
 }
 
 model Post {
-  id                    String              @id @default(uuid()) @db.Uuid
-  category              PostCategory
-  title                 String
-  body                  String
-  sourceUrl             String?
-  eventUrl              String?
-  artistAuthorId        String?             @db.Uuid
-  communityAuthorId     String?             @db.Uuid
-  adminAuthorId         String?             @db.Uuid
-  publishedAt           DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-  moderationState       PostModerationState @default(VISIBLE)
-  moderationReason      String?
-  moderatedBy           String?             @db.Uuid
-  moderatedAt           DateTime?
-  artistAuthor          Artist?             @relation("PostArtistAuthor", fields: [artistAuthorId], references: [id])
-  communityAuthor       Community?          @relation("PostCommunityAuthor", fields: [communityAuthorId], references: [id])
-  adminAuthor           User?               @relation("PostAdminAuthor", fields: [adminAuthorId], references: [id])
-  moderator             User?               @relation("PostModerator", fields: [moderatedBy], references: [id], onDelete: SetNull)
-  media                 PostMedia[]
-  mentionedArtists      PostArtist[]
-  reactionOptions       ReactionOption[]
-  reactions             Reaction[]
-  bookmarks             Bookmark[]
+  id                String              @id @default(uuid()) @db.Uuid
+  category          PostCategory
+  title             String
+  body              String
+  sourceUrl         String?
+  eventUrl          String?
+  artistAuthorId    String?             @db.Uuid
+  communityAuthorId String?             @db.Uuid
+  adminAuthorId     String?             @db.Uuid
+  publishedAt       DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  moderationState   PostModerationState @default(VISIBLE)
+  moderationReason  String?
+  moderatedBy       String?             @db.Uuid
+  moderatedAt       DateTime?
+  artistAuthor      Artist?             @relation("PostArtistAuthor", fields: [artistAuthorId], references: [id])
+  communityAuthor   Community?          @relation("PostCommunityAuthor", fields: [communityAuthorId], references: [id])
+  adminAuthor       User?               @relation("PostAdminAuthor", fields: [adminAuthorId], references: [id])
+  moderator         User?               @relation("PostModerator", fields: [moderatedBy], references: [id], onDelete: SetNull)
+  media             PostMedia[]
+  mentionedArtists  PostArtist[]
+  reactionOptions   ReactionOption[]
+  reactions         Reaction[]
+  bookmarks         Bookmark[]
 
   @@index([publishedAt])
   @@index([category, publishedAt])
@@ -288,18 +332,18 @@ model PostArtist {
 }
 
 model ReactionOption {
-  id          String     @id @default(uuid()) @db.Uuid
-  postId      String     @db.Uuid
-  label       String     @db.VarChar(25)
-  sortOrder   Int        @default(0)
-  isDefault   Boolean    @default(false)
-  isRemoved   Boolean    @default(false)
-  removedAt   DateTime?
-  removedBy   String?    @db.Uuid
-  createdAt   DateTime   @default(now())
-  post        Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
-  remover     User?      @relation("ReactionOptionModerator", fields: [removedBy], references: [id], onDelete: SetNull)
-  reactions   Reaction[]
+  id        String     @id @default(uuid()) @db.Uuid
+  postId    String     @db.Uuid
+  label     String     @db.VarChar(25)
+  sortOrder Int        @default(0)
+  isDefault Boolean    @default(false)
+  isRemoved Boolean    @default(false)
+  removedAt DateTime?
+  removedBy String?    @db.Uuid
+  createdAt DateTime   @default(now())
+  post      Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  remover   User?      @relation("ReactionOptionModerator", fields: [removedBy], references: [id], onDelete: SetNull)
+  reactions Reaction[]
 
   @@unique([postId, sortOrder])
   @@index([postId, isRemoved])
@@ -366,38 +410,38 @@ model Venue {
 }
 
 model Event {
-  id                  String                @id @default(uuid()) @db.Uuid
-  title               String
-  slug                String                @unique
-  description         String
-  posterPath          String?
-  startsAt            DateTime
-  endsAt              DateTime?
-  cityId              String                @db.Uuid
-  venueId             String                @db.Uuid
-  priceMin            Decimal?              @db.Decimal(10, 2)
-  priceMax            Decimal?              @db.Decimal(10, 2)
-  currency            Currency              @default(RUB)
-  ticketUrl           String
-  ageRestriction      String?
-  moderationStatus    EventModerationStatus @default(PENDING)
-  eventStatus         EventStatus           @default(SCHEDULED)
-  artistOwnerId       String?               @db.Uuid
-  communityOwnerId    String?               @db.Uuid
-  adminOwnerId        String?               @db.Uuid
-  rejectionReason     String?
-  approvedBy          String?               @db.Uuid
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
-  city                City                  @relation(fields: [cityId], references: [id])
-  venue               Venue                 @relation(fields: [venueId], references: [id])
-  artistOwner         Artist?               @relation("EventArtistOwner", fields: [artistOwnerId], references: [id])
-  communityOwner      Community?            @relation("EventCommunityOwner", fields: [communityOwnerId], references: [id])
-  adminOwner          User?                 @relation("EventAdminOwner", fields: [adminOwnerId], references: [id])
-  approver            User?                 @relation("EventApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
-  artists             EventArtist[]
-  attendances         EventAttendance[]
-  subscriptions       EventSubscription[]
+  id               String                @id @default(uuid()) @db.Uuid
+  title            String
+  slug             String                @unique
+  description      String
+  posterPath       String?
+  startsAt         DateTime
+  endsAt           DateTime?
+  cityId           String                @db.Uuid
+  venueId          String                @db.Uuid
+  priceMin         Decimal?              @db.Decimal(10, 2)
+  priceMax         Decimal?              @db.Decimal(10, 2)
+  currency         Currency              @default(RUB)
+  ticketUrl        String
+  ageRestriction   String?
+  moderationStatus EventModerationStatus @default(PENDING)
+  eventStatus      EventStatus           @default(SCHEDULED)
+  artistOwnerId    String?               @db.Uuid
+  communityOwnerId String?               @db.Uuid
+  adminOwnerId     String?               @db.Uuid
+  rejectionReason  String?
+  approvedBy       String?               @db.Uuid
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  city             City                  @relation(fields: [cityId], references: [id])
+  venue            Venue                 @relation(fields: [venueId], references: [id])
+  artistOwner      Artist?               @relation("EventArtistOwner", fields: [artistOwnerId], references: [id])
+  communityOwner   Community?            @relation("EventCommunityOwner", fields: [communityOwnerId], references: [id])
+  adminOwner       User?                 @relation("EventAdminOwner", fields: [adminOwnerId], references: [id])
+  approver         User?                 @relation("EventApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  artists          EventArtist[]
+  attendances      EventAttendance[]
+  subscriptions    EventSubscription[]
 
   @@index([startsAt])
   @@index([cityId, startsAt])
@@ -449,15 +493,15 @@ model EventSubscription {
 }
 
 model Track {
-  id          String       @id @default(uuid()) @db.Uuid
-  title       String
-  artistId    String?      @db.Uuid
-  artistName  String
-  coverPath   String?
-  platformUrl String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  artist      Artist?      @relation(fields: [artistId], references: [id], onDelete: SetNull)
+  id           String       @id @default(uuid()) @db.Uuid
+  title        String
+  artistId     String?      @db.Uuid
+  artistName   String
+  coverPath    String?
+  platformUrl  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  artist       Artist?      @relation(fields: [artistId], references: [id], onDelete: SetNull)
   chartEntries ChartEntry[]
 
   @@index([artistId])
@@ -516,16 +560,16 @@ model ChartEntry {
 }
 
 model Notification {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
   type       String
   title      String
   body       String
   entityType String?
-  entityId   String?  @db.Uuid
+  entityId   String?   @db.Uuid
   readAt     DateTime?
-  createdAt  DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
@@ -544,4 +588,21 @@ model AdminAction {
   @@index([adminUserId, createdAt])
   @@index([targetType, targetId])
   @@map("admin_actions")
+}
+
+model FeaturedBlock {
+  id            String            @id @default(uuid()) @db.Uuid
+  type          FeaturedBlockType @unique
+  title         String
+  subtitle      String?
+  imagePath     String
+  imageAlt      String
+  imagePosition String?
+  variant       String?
+  updatedBy     String            @db.Uuid
+  updatedAt     DateTime          @updatedAt
+  updater       User              @relation("FeaturedBlockUpdater", fields: [updatedBy], references: [id])
+
+  @@index([updatedBy])
+  @@map("featured_blocks")
 }

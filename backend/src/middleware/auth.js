@@ -32,3 +32,19 @@ export async function requireAuth(request, response, next) {
     next(error);
   }
 }
+
+export function requireAdmin(request, response, next) {
+  if (request.user?.role !== 'ADMIN') {
+    next(new AppError(403, 'ADMIN_REQUIRED', 'Доступно только администратору'));
+    return;
+  }
+  next();
+}
+
+export async function optionalAuth(request, response, next) {
+  if (!request.get('authorization')) {
+    next();
+    return;
+  }
+  requireAuth(request, response, next);
+}

@@ -47,6 +47,7 @@ function mapPost(post) {
 function mapEvent(event) {
   return {
     id: event.id,
+    slug: event.slug,
     title: event.title,
     date: event.startsAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }),
     venue: event.venue.name,
@@ -70,8 +71,15 @@ function mapChart(chart) {
   };
 }
 
+const featuredLabels = {
+  ARTIST90: 'АРТИСТ90',
+  TRACK90: 'ТРЕК90',
+  ALBUM90: 'АЛЬБОМ90',
+  CONCERT90: 'КОНЦЕРТ90',
+};
+
 export async function getHomeData() {
-  const [artists, communities, events, charts] = await Promise.all([
+  const [artists, communities, events, charts, featuredBlocks] = await Promise.all([
     prisma.artist.findMany({
       where: { slug: { in: ARTIST_SLUGS } },
       select: {
@@ -98,6 +106,7 @@ export async function getHomeData() {
         },
       },
     }),
+    prisma.featuredBlock.findMany({ orderBy: { type: 'asc' } }),
   ]);
 
   const artistIds = artists.map((artist) => artist.id);
@@ -160,5 +169,14 @@ export async function getHomeData() {
     posts: posts.map(mapPost),
     searchItems,
     weeklyCharts: charts.map(mapChart).sort((left) => left.id === 'track' ? -1 : 1),
+    featured90: featuredBlocks.map((block) => ({
+      type: featuredLabels[block.type],
+      title: block.title,
+      subtitle: block.subtitle,
+      imagePath: block.imagePath,
+      imageAlt: block.imageAlt,
+      imagePosition: block.imagePosition,
+      variant: block.variant,
+    })),
   };
 }

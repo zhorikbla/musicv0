@@ -17,6 +17,8 @@ function publicUser(user) {
     createdAt: user.createdAt,
     artistSubscriptions: user.artistSubscriptions?.map(({ artist }) => ({ id: artist.id, slug: artist.slug, name: artist.name })) || [],
     communitySubscriptions: user.communitySubscriptions?.map(({ community }) => ({ id: community.id, slug: community.slug, name: community.name })) || [],
+    artist: user.artist ? { id: user.artist.id, slug: user.artist.slug, name: user.artist.name, isVerified: user.artist.isVerified } : null,
+    ownedCommunity: user.ownedCommunity ? { id: user.ownedCommunity.id, slug: user.ownedCommunity.slug, name: user.ownedCommunity.name, type: user.ownedCommunity.type } : null,
   };
 }
 
@@ -67,6 +69,8 @@ export async function getCurrentUser(user) {
     include: {
       artistSubscriptions: { include: { artist: { select: { id: true, slug: true, name: true } } } },
       communitySubscriptions: { include: { community: { select: { id: true, slug: true, name: true } } } },
+      artist: { select: { id: true, slug: true, name: true, isVerified: true } },
+      ownedCommunity: { select: { id: true, slug: true, name: true, type: true } },
     },
   });
   return publicUser(hydratedUser);

@@ -10,7 +10,8 @@ import FanModeBurst from '../components/FanModeBurst.jsx';
 import { fallbackHomeData, loadHomeData } from '../api/home.js';
 import { updateSubscription } from '../api/subscriptions.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { featured90 } from '../data/featured90.js';
+import { loadBookmarks, loadEvents, loadPosts, removeReaction, saveBookmark, saveReaction, searchContent } from '../api/content.js';
+import { loadNotifications, readAllNotifications } from '../api/account.js';
 
 const navigation = [
   { id: 'news', label: 'Новости', icon: House },
@@ -154,16 +155,16 @@ function PostCard({ post, bookmarked, selectedReaction, subscriptions, onBookmar
       <footer className="post-card__footer">
         <div className="reaction-list" aria-label="Реакции">
           {post.reactions.map((reaction) => {
-            const selected = selectedReaction === reaction.label;
+            const selected = selectedReaction === (reaction.id || reaction.label);
             return (
               <button
                 className={`reaction ${selected ? 'reaction--selected' : ''}`}
                 type="button"
                 key={reaction.label}
                 aria-pressed={selected}
-                onClick={() => onReaction(post.id, reaction.label)}
+                onClick={() => onReaction(post, reaction)}
               >
-                {reaction.label} <span>{reaction.count + (selected ? 1 : 0)}</span>
+                {reaction.label} <span>{reaction.count}</span>
               </button>
             );
           })}
@@ -173,7 +174,7 @@ function PostCard({ post, bookmarked, selectedReaction, subscriptions, onBookmar
           type="button"
           aria-label={bookmarked ? 'Удалить публикацию из закладок' : 'Сохранить публикацию'}
           aria-pressed={bookmarked}
-          onClick={() => onBookmark(post.id)}
+          onClick={() => onBookmark(post)}
         >
           <Bookmark size={23} fill={bookmarked ? 'currentColor' : 'none'} />
         </button>
@@ -197,8 +198,8 @@ function Feed({ visiblePosts, bookmarks, reactions, subscriptions, onBookmark, o
     <PostCard
       key={post.id}
       post={post}
-      bookmarked={bookmarks.includes(post.id)}
-      selectedReaction={reactions[post.id]}
+      bookmarked={post.bookmarked || bookmarks.includes(post.id)}
+      selectedReaction={post.viewerReactionOptionId || reactions[post.id]}
       subscriptions={subscriptions}
       onBookmark={onBookmark}
       onReaction={onReaction}
@@ -373,9 +374,10 @@ export default function HomePage() {
   const [homeData, setHomeData] = useState(fallbackHomeData);
   const [activeSection, setActiveSection] = useState(() => sectionFromPath(location.pathname));
   const [category, setCategory] = useState('ALL');
-  const [fanMode, setFanMode] = useState(false);
+  const [fanMode, setFanMode] = useState(() => localStorage.getItem('musnews-fan-mode') === 'true');
   const [fanBurst, setFanBurst] = useState(false);
-  const [bookmarks, setBookmarks] = useState(() => readStoredList('musnews-bookmarks'));
+  const [bookmarks, setBookmarks] = useState([]);
+  const [bookmarkedPosts, setBookmarkedPosts] = useState([]);
   const [subscriptions, setSubscriptions] = useState(() => readStoredList('musnews-subscriptions'));
   const [reactions, setReactions] = useState({});
   const [query, setQuery] = useState('');
@@ -383,14 +385,21 @@ export default function HomePage() {
   const [selectedEntity, setSelectedEntity] = useState(null);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('musnews-theme') || 'dark');
+  const [feedPosts, setFeedPosts] = useState([]);
+  const [feedPage, setFeedPage] = useState({ nextCursor: null, hasMore: false });
+  const [feedState, setFeedState] = useState({ loading: true, error: '' });
+  const [remoteResults, setRemoteResults] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
-  const { artists, communities, events, posts, searchItems, weeklyCharts } = homeData;
+  const { artists, communities, events: homeEvents, posts, searchItems, weeklyCharts, featured90 } = homeData;
+  const [events, setEvents] = useState(homeEvents);
   const entities = useMemo(() => [...artists, ...communities], [artists, communities]);
-  const linkedPosts = useMemo(() => posts.map((post) => {
+  const linkedPosts = useMemo(() => (feedPosts.length || !feedState.loading ? feedPosts : posts).map((post) => {
     const authorEntity = post.authorEntity || entities.find((entity) => entity.title === post.author) || null;
     const mentions = post.mentions || artists.filter((artist) => post.followTargets?.includes(artist.title));
     return { ...post, authorEntity, mentions };
-  }), [artists, entities, posts]);
+  }), [artists, entities, feedPosts, feedState.loading, posts]);
 
   useEffect(() => {
     if (location.pathname === '/discover') {
@@ -424,9 +433,46 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    setFeedState({ loading: true, error: '' });
+    loadPosts({ mode: fanMode ? 'fan' : 'all', category: category === 'ALL' ? '' : category, limit: 15 }, token, controller.signal)
+      .then((result) => { setFeedPosts(result.data); setFeedPage(result.page); setFeedState({ loading: false, error: '' }); })
+      .catch((error) => { if (error.name !== 'AbortError') setFeedState({ loading: false, error: error.message }); });
+    return () => controller.abort();
+  }, [category, fanMode, token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadEvents({}, token, controller.signal).then(setEvents).catch(() => setEvents(homeEvents));
+    return () => controller.abort();
+  }, [homeEvents, token]);
+
+  useEffect(() => {
+    if (!token) { setBookmarkedPosts([]); setBookmarks([]); return undefined; }
+    const controller = new AbortController();
+    loadBookmarks(token, controller.signal).then((items) => { setBookmarkedPosts(items); setBookmarks(items.map((item) => item.id)); }).catch(() => {});
+    return () => controller.abort();
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) { setNotifications([]); return undefined; }
+    const controller = new AbortController();
+    loadNotifications(token, controller.signal).then(setNotifications).catch(() => {});
+    return () => controller.abort();
+  }, [token]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('musnews-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('musnews-fan-mode', String(fanMode));
+  }, [fanMode]);
+
+  useEffect(() => {
+    if (!authLoading && !user && fanMode) setFanMode(false);
+  }, [authLoading, fanMode, user]);
 
   useEffect(() => {
     localStorage.setItem('musnews-subscriptions', JSON.stringify(subscriptions));
@@ -440,23 +486,23 @@ export default function HomePage() {
     ]);
   }, [user]);
 
-  useEffect(() => {
-    localStorage.setItem('musnews-bookmarks', JSON.stringify(bookmarks));
-  }, [bookmarks]);
-
-  const visiblePosts = useMemo(() => linkedPosts.filter((post) => {
-    const categoryMatches = category === 'ALL' || post.category === category;
-    const modeMatches = !fanMode || post.followTargets?.some((target) => subscriptions.includes(target));
-    return categoryMatches && modeMatches;
-  }), [category, fanMode, linkedPosts, subscriptions]);
+  const visiblePosts = linkedPosts;
 
   const results = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ru');
     if (!normalized) return [];
-    return searchItems
+    return (remoteResults.length ? remoteResults : searchItems)
       .filter((item) => `${item.title} ${item.type} ${item.meta}`.toLocaleLowerCase('ru').includes(normalized))
       .slice(0, 8);
-  }, [query, searchItems]);
+  }, [query, remoteResults, searchItems]);
+
+  useEffect(() => {
+    const normalized = query.trim();
+    if (normalized.length < 2) { setRemoteResults([]); return undefined; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => searchContent(normalized, controller.signal).then((items) => setRemoteResults(items)).catch(() => {}), 250);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [query]);
 
   const requireAccount = useCallback((action) => {
     if (!user) {
@@ -497,12 +543,29 @@ export default function HomePage() {
     }
   };
 
-  const toggleBookmark = (postId) => {
-    requireAccount(() => setBookmarks((current) => current.includes(postId) ? current.filter((id) => id !== postId) : [...current, postId]));
+  const toggleBookmark = (post) => {
+    requireAccount(async () => {
+      const next = !(post.bookmarked || bookmarks.includes(post.id));
+      setBookmarks((current) => next ? [...new Set([...current, post.id])] : current.filter((id) => id !== post.id));
+      setFeedPosts((current) => current.map((item) => item.id === post.id ? { ...item, bookmarked: next } : item));
+      setBookmarkedPosts((current) => next ? [{ ...post, bookmarked: true }, ...current] : current.filter((item) => item.id !== post.id));
+      try { await saveBookmark(post.id, next, token); }
+      catch { setBookmarks((current) => next ? current.filter((id) => id !== post.id) : [...new Set([...current, post.id])]); }
+    });
   };
 
-  const toggleReaction = (postId, label) => {
-    requireAccount(() => setReactions((current) => ({ ...current, [postId]: current[postId] === label ? null : label })));
+  const toggleReaction = (post, reaction) => {
+    requireAccount(async () => {
+      const previous = post.viewerReactionOptionId;
+      const next = previous === reaction.id ? null : reaction.id;
+      setFeedPosts((current) => current.map((item) => item.id === post.id ? {
+        ...item,
+        viewerReactionOptionId: next,
+        reactions: item.reactions.map((option) => ({ ...option, count: option.count + (option.id === previous ? -1 : 0) + (option.id === next ? 1 : 0) })),
+      } : item));
+      try { if (next) await saveReaction(post.id, next, token); else await removeReaction(post.id, token); }
+      catch { setFeedPosts((current) => current.map((item) => item.id === post.id ? post : item)); }
+    });
   };
 
   const openEntity = useCallback((entity) => {
@@ -514,20 +577,24 @@ export default function HomePage() {
   }, [navigate]);
 
   const selectEvent = useCallback((eventId) => {
+    const selected = events.find((item) => item.id === eventId);
+    if (selected?.slug) { navigate(`/events/${selected.slug}`); return; }
     navigate('/events');
     setSelectedEventId(eventId);
     setActiveSection('events');
     setSearchOpen(false);
-  }, [navigate]);
+  }, [events, navigate]);
 
   const handleSearchSelect = (item) => {
     if (item.type === 'Мероприятие') {
       setQuery(item.title);
-      selectEvent(item.id);
+      const selected = events.find((event) => event.slug === item.id || event.id === item.id);
+      if (selected?.slug) navigate(`/events/${selected.slug}`); else navigate(`/events/${item.id}`);
       return;
     }
     const entity = entities.find((candidate) => candidate.id === item.id);
     if (entity) openEntity(entity);
+    else if (item.slug || item.id) navigate(`/${item.type === 'Артист' ? 'artists' : 'communities'}/${item.slug || item.id}`);
   };
 
   const handleSearchSubmit = (event) => {
@@ -548,7 +615,6 @@ export default function HomePage() {
   const sectionTitle = activeSection === 'search'
     ? selectedEntity?.title || 'Поиск'
     : navigation.find((item) => item.id === activeSection)?.label || 'Новости';
-  const bookmarkedPosts = linkedPosts.filter((post) => bookmarks.includes(post.id));
   const emptyFanText = subscriptions.length
     ? 'У выбранных подписок пока нет публикаций в этой категории.'
     : 'Подпишитесь на артиста или сообщество — их публикации появятся здесь.';
@@ -556,6 +622,13 @@ export default function HomePage() {
   const openSection = (sectionId) => {
     navigate(sectionPaths[sectionId] || '/');
     setActiveSection(sectionId);
+  };
+
+  const loadMore = async () => {
+    if (!feedPage.nextCursor) return;
+    const result = await loadPosts({ mode: fanMode ? 'fan' : 'all', category: category === 'ALL' ? '' : category, limit: 15, cursor: feedPage.nextCursor }, token);
+    setFeedPosts((current) => [...current, ...result.data]);
+    setFeedPage(result.page);
   };
 
   return (
@@ -601,7 +674,10 @@ export default function HomePage() {
           )}
         </div>
         <div className="topbar__actions">
-          <button className="icon-button" type="button" aria-label="Уведомления"><Bell size={22} /></button>
+          <div className="notification-wrap">
+            <button className="icon-button" type="button" aria-label="Уведомления" onClick={async () => { if (!user) { navigate('/login'); return; } setNotificationsOpen((value) => !value); if (notifications.some((item) => !item.readAt)) { await readAllNotifications(token).catch(() => {}); setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); } }}><Bell size={22} />{notifications.some((item) => !item.readAt) && <span className="notification-dot" />}</button>
+            {notificationsOpen && <div className="notification-popover"><h2>Уведомления</h2>{notifications.length ? notifications.map((item) => <article key={item.id}><strong>{item.title}</strong><p>{item.body}</p><small>{new Date(item.createdAt).toLocaleString('ru-RU')}</small></article>) : <p>Новых уведомлений нет.</p>}</div>}
+          </div>
           <button className="icon-button theme-quick" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Переключить тему">
             {theme === 'dark' ? <Sun size={21} /> : <Moon size={21} />}
           </button>
@@ -622,7 +698,7 @@ export default function HomePage() {
 
         <main className="content-pane" id="main-content">
           <section className="page-heading">
-            <div className="page-heading__line"><h1>{sectionTitle}</h1>{fanMode && activeSection === 'news' && <span className="fan-indicator"><Zap size={14} fill="currentColor" /> включён</span>}</div>
+            <div className="page-heading__line"><h1>{sectionTitle}</h1>{fanMode && activeSection === 'news' && <span className="fan-indicator"><Zap size={14} fill="currentColor" /> включён</span>}{activeSection === 'news' && user && <button className="heading-action" type="button" onClick={() => navigate('/posts/new')}>Новый пост</button>}{activeSection === 'events' && user && <button className="heading-action" type="button" onClick={() => navigate('/events/new')}>Добавить</button>}</div>
             {activeSection === 'news' && (
               <>
                 <div className="mode-switcher">
@@ -641,7 +717,7 @@ export default function HomePage() {
           </section>
 
           <section className="content-body">
-            {activeSection === 'news' && <Feed visiblePosts={visiblePosts} bookmarks={bookmarks} reactions={reactions} subscriptions={subscriptions} onBookmark={toggleBookmark} onReaction={toggleReaction} onSubscription={toggleSubscription} onOpenEntity={openEntity} emptyText={fanMode ? emptyFanText : 'Для выбранного фильтра публикаций пока нет.'} />}
+            {activeSection === 'news' && <>{feedState.loading && !visiblePosts.length ? <div className="empty-state">Загружаем публикации…</div> : feedState.error ? <div className="error-state">{feedState.error}</div> : <Feed visiblePosts={visiblePosts} bookmarks={bookmarks} reactions={reactions} subscriptions={subscriptions} onBookmark={toggleBookmark} onReaction={toggleReaction} onSubscription={toggleSubscription} onOpenEntity={openEntity} emptyText={fanMode ? emptyFanText : 'Для выбранного фильтра публикаций пока нет.'} />}{feedPage.hasMore && <button className="load-more-button" type="button" onClick={loadMore}>Показать ещё</button>}</>}
             {activeSection === 'events' && <EventsView events={events} selectedEventId={selectedEventId} onSelect={selectEvent} theme={theme} />}
             {activeSection === 'charts' && <ChartsView weeklyCharts={weeklyCharts} />}
             {activeSection === 'bookmarks' && <Feed visiblePosts={bookmarkedPosts} bookmarks={bookmarks} reactions={reactions} subscriptions={subscriptions} onBookmark={toggleBookmark} onReaction={toggleReaction} onSubscription={toggleSubscription} onOpenEntity={openEntity} emptyText="Нажмите на закладку внизу любой публикации." />}

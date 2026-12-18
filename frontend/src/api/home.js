@@ -6,6 +6,7 @@ import {
   searchItems as fallbackSearchItems,
   weeklyCharts as fallbackWeeklyCharts,
 } from '../data/homeData.js';
+import { featured90 as fallbackFeatured90 } from '../data/featured90.js';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
@@ -16,6 +17,7 @@ export const fallbackHomeData = {
   posts: fallbackPosts,
   searchItems: fallbackSearchItems,
   weeklyCharts: fallbackWeeklyCharts,
+  featured90: fallbackFeatured90,
   source: 'fallback',
 };
 

@@ -110,7 +110,7 @@ MusNews — русскоязычная музыкальная новостная
 | Лейбл | Да | Да |
 | Организатор мероприятий | Да | Да |
 
-В MVP сообщества создаёт администратор и привязывает их владельцам. Кнопка «Создать сообщество» — видимая заглушка без запроса на создание.
+Пользователь создаёт сообщество через заявку администратору. До одобрения публичная сущность не создаётся. Администратор может одобрить или отклонить заявку с причиной; после одобрения заявитель становится единственным владельцем. Один пользователь может владеть максимум одним сообществом. Администратор также может создать сообщество вручную и назначить владельца.
 
 ### 5.3. Матрица прав
 
@@ -308,9 +308,9 @@ MVP ограничен Москвой и Санкт-Петербургом. Ес
 - `АЛЬБОМ90`;
 - `КОНЦЕРТ90`.
 
-Общего заголовка «НОМИНАЦИИ90» нет. В MVP блоки заполнены тестовыми моковыми данными. Это не чарты и не нужно выдавать их за реальные рейтинги.
+Общего заголовка «НОМИНАЦИИ90» нет. Содержимое блоков хранится в простой таблице `featured_blocks` и вручную изменяется администратором. Seed-значения демонстрационные: это не чарты и их нельзя выдавать за реальные рейтинги.
 
-В будущем редакция сможет выбирать содержимое в админке либо оно будет рассчитываться по активности. Автоматический расчёт в MVP отсутствует.
+Автоматический расчёт по активности в MVP отсутствует.
 
 ## 12. Поиск
 
@@ -364,7 +364,7 @@ MVP ограничен Москвой и Санкт-Петербургом. Ес
 - создавать города и площадки;
 - управлять любым мероприятием;
 - управлять текущими чартами;
-- управлять демонстрационными блоками `90` после появления соответствующего экрана;
+- управлять четырьмя блоками `90`;
 - просматривать журнал административных действий.
 
 Разделения «админ/редактор» пока нет.
@@ -570,9 +570,19 @@ frontend/public/media/
 
 `id UUID PK`, `adminUserId FK users`, `action`, `targetType`, `targetId`, `details JSONB?`, `createdAt`.
 
-### 18.6. Блоки `90`
+### 18.6. Заявки сообществ и блоки `90`
 
-На первом этапе они могут жить в seed/config фронтенда как моковые данные. Не создавать сложную редакционную модель до появления реального экрана управления. Если потребуется хранение в БД до завершения MVP, согласовать одну простую таблицу отдельно и обновить эту спецификацию.
+#### `community_requests`
+
+`id UUID PK`, `userId FK users`, `type`, `requestedName`, `requestedSlug`, `description?`, `status PENDING|APPROVED|REJECTED`, `rejectionReason?`, `reviewedBy? FK users`, `createdAt`, `reviewedAt?`.
+
+#### `artist_verification_links`
+
+`id UUID PK`, `verificationId FK artist_verifications`, `platform`, `url`, `sortOrder`; UNIQUE `(verificationId, platform, url)`. После одобрения допустимые ссылки копируются в `artist_links`.
+
+#### `featured_blocks`
+
+`id UUID PK`, `type ARTIST90|TRACK90|ALBUM90|CONCERT90 UNIQUE`, `title`, `subtitle?`, `imagePath`, `imageAlt`, `imagePosition?`, `variant?`, `updatedBy FK users`, `updatedAt`.
 
 ## 19. REST API — минимальный контракт
 
@@ -586,6 +596,7 @@ frontend/public/media/
 - `GET /profile`
 - `PATCH /profile`
 - `PATCH /profile/theme`
+- `PATCH /profile/password`
 
 ### Артисты и сообщества
 
@@ -594,6 +605,8 @@ frontend/public/media/
 - `POST /artist-verifications`, `GET /artist-verifications/me`
 - `GET /communities`, `GET /communities/:slug`
 - `POST /communities/:id/subscribe`, `DELETE /communities/:id/subscribe`
+- `POST /community-requests`, `GET /community-requests/me`
+- `PATCH /communities/me`
 
 ### Посты
 
@@ -627,15 +640,19 @@ frontend/public/media/
 
 ### Админ
 
-- `GET/PATCH /admin/users`
-- `GET/PATCH /admin/artist-verifications/:id`
-- `POST/PATCH /admin/communities`
-- `POST/PATCH /admin/cities`
-- `POST/PATCH /admin/venues`
-- `GET/PATCH /admin/events/:id/moderation`
+- `GET /admin/overview`
+- `PATCH /admin/users/:id`
+- `POST /admin/artists`, `PATCH /admin/artists/:id`
+- `PATCH /admin/artist-verifications/:id`
+- `POST /admin/communities`, `PATCH /admin/communities/:id`
+- `PATCH /admin/community-requests/:id`
+- `POST /admin/cities`, `PATCH /admin/cities/:id`
+- `POST /admin/venues`, `PATCH /admin/venues/:id`
+- `PATCH /admin/events/:id/moderation`, `PATCH /admin/events/:id/status`
 - `PATCH /admin/posts/:id/moderation`
 - `DELETE /admin/reaction-options/:id`
-- `GET/PUT /admin/charts/:id`
+- `PUT /admin/charts/:id`
+- `PUT /admin/featured-blocks/:type`
 - `GET /admin/actions`
 
 Точные payload-схемы закрепляются в Zod и Swagger при реализации. Маршруты не должны принимать произвольные локальные пути к файлам.

@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 
-const FALLBACK_POSITIONS = {
-  'echotypes-fabula': { left: '69%', top: '55%' },
-  'lildrughill-sixseven': { left: '38%', top: '24%' },
-  'cardinparis-vinovnica': { left: '51%', top: '46%' },
-};
+function fallbackPosition(event, index) {
+  if (!event.coordinates) return { left: `${24 + (index % 4) * 18}%`, top: `${25 + (index % 3) * 22}%` };
+  const [longitude, latitude] = event.coordinates.map(Number);
+  const left = Math.max(12, Math.min(88, 50 + (longitude - 37.6176) * 110));
+  const top = Math.max(12, Math.min(82, 50 - (latitude - 55.7558) * 170));
+  return { left: `${left}%`, top: `${top}%` };
+}
 
 function FallbackMap({ events, selectedEventId, onSelect, hasKey, onRetry }) {
   return (
     <div className="event-map__fallback" aria-label="Схема расположения площадок в Москве">
       <div className="event-map__river" aria-hidden="true" />
       <span className="event-map__city">МОСКВА</span>
-      {events.map((event) => (
+      {events.map((event, index) => (
         <button
           className={`event-map__marker ${selectedEventId === event.id ? 'active' : ''}`}
-          style={FALLBACK_POSITIONS[event.id]}
+          style={fallbackPosition(event, index)}
           type="button"
           key={event.id}
           onClick={() => onSelect(event.id)}

@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { requireAdmin, requireAuth } from '../../middleware/auth.js';
+import { actions, deleteReaction, overview, patchArtist, patchCity, patchCommunity, patchCommunityRequest, patchEventModeration, patchEventStatus, patchPostModeration, patchUser, patchVenue, patchVerification, postArtist, postCity, postCommunity, postVenue, putChart, putFeaturedBlock } from './admin.controller.js';
+
+export const adminRouter = Router();
+adminRouter.use(requireAuth, requireAdmin);
+adminRouter.get('/overview', overview);
+adminRouter.patch('/users/:id', patchUser);
+adminRouter.post('/artists', postArtist);
+adminRouter.patch('/artists/:id', patchArtist);
+adminRouter.patch('/artist-verifications/:id', patchVerification);
+adminRouter.post('/communities', postCommunity);
+adminRouter.patch('/communities/:id', patchCommunity);
+adminRouter.patch('/community-requests/:id', patchCommunityRequest);
+adminRouter.patch('/posts/:id/moderation', patchPostModeration);
+adminRouter.delete('/reaction-options/:id', deleteReaction);
+adminRouter.patch('/events/:id/moderation', patchEventModeration);
+adminRouter.patch('/events/:id/status', patchEventStatus);
+adminRouter.post('/venues', postVenue);
+adminRouter.patch('/venues/:id', patchVenue);
+adminRouter.post('/cities', postCity);
+adminRouter.patch('/cities/:id', patchCity);
+adminRouter.put('/charts/:id', putChart);
+adminRouter.put('/featured-blocks/:type', putFeaturedBlock);
+adminRouter.get('/actions', actions);

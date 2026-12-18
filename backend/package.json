@@ -10,7 +10,9 @@
     "db:migrate": "dotenv -e ../.env -- prisma migrate deploy",
     "db:migrate:dev": "dotenv -e ../.env -- prisma migrate dev",
     "db:seed": "dotenv -e ../.env -- prisma db seed",
-    "db:validate": "dotenv -e ../.env.example -- prisma validate"
+    "db:validate": "dotenv -e ../.env.example -- prisma validate",
+    "test:smoke": "node scripts/smoke.js",
+    "test:clean-db": "node scripts/check-clean-db.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
