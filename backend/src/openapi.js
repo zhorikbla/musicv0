@@ -30,3 +30,16 @@ export const openapi = {
     responses: { Error: { description: 'Ошибка', content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: {} } } } } } } } },
   },
 };
+
+
+// Feed and private bookmarks share the same opaque cursor pagination.
+const pagingParameters = (defaultLimit) => [
+  { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: defaultLimit } },
+  { name: 'cursor', in: 'query', description: 'Непрозрачный nextCursor предыдущей страницы', schema: { type: 'string' } },
+];
+openapi.paths['/posts'].get.parameters = [
+  ...pagingParameters(15),
+  { name: 'mode', in: 'query', schema: { type: 'string', enum: ['all', 'fan'], default: 'all' } },
+  { name: 'category', in: 'query', schema: { type: 'string', enum: ['NEWS', 'RELEASE', 'ANNOUNCEMENT'] } },
+];
+openapi.paths['/bookmarks'].get.parameters = pagingParameters(20);

@@ -15,7 +15,7 @@ function unique(values) {
 }
 
 function mapPost(post) {
-  const author = post.artistAuthor?.name || post.communityAuthor?.name || 'MUSNEWS';
+  const author = post.artistAuthor?.name || post.communityAuthor?.name || post.rssSource?.name || 'MUSNEWS';
   const media = post.media[0];
   const mentionedNames = post.mentionedArtists.map((mention) => mention.artist.name);
 
@@ -33,6 +33,8 @@ function mapPost(post) {
     time: `${post.publishedAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' })} · ${categoryLabels[post.category]}`,
     title: post.title,
     body: post.body,
+    sourceUrl: post.sourceUrl,
+    rssSource: post.rssSource || null,
     image: media?.path || null,
     imageAlt: media ? post.title : null,
     imagePosition: 'center',
@@ -114,7 +116,9 @@ export async function getHomeData() {
   const posts = await prisma.post.findMany({
     where: {
       moderationState: 'VISIBLE',
+      publishedAt: { lte: new Date() },
       OR: [
+        { rssSourceId: { not: null } },
         { artistAuthorId: { in: artistIds } },
         { communityAuthorId: { in: communityIds } },
         { mentionedArtists: { some: { artistId: { in: artistIds } } } },
@@ -123,11 +127,12 @@ export async function getHomeData() {
     include: {
       artistAuthor: true,
       communityAuthor: true,
+      rssSource: { select: { id: true, name: true } },
       media: { orderBy: { sortOrder: 'asc' }, take: 3 },
       mentionedArtists: { include: { artist: true } },
       reactionOptions: { orderBy: { sortOrder: 'asc' }, include: { _count: { select: { reactions: true } } } },
     },
-    orderBy: { publishedAt: 'desc' },
+    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
     take: 20,
   });
 
