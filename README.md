@@ -107,3 +107,37 @@ docker-compose.yml        локальный PostgreSQL
 ```
 
 `/home` агрегирует из Prisma ограниченный набор публичных данных главной страницы. Основная лента загружается через `/posts` и поддерживает `mode`, `category`, `cursor` и `limit`; серверный FAN MODE требует авторизацию.
+
+## CI/CD, RSS, мониторинг (этап релиза)
+
+- `.github/workflows/ci.yml`: PostgreSQL 17, установка по lockfile, миграции, повторный seed, изолированная проверка чистой БД, RSS/unit, HTTP API, сборка, smoke, Playwright. Логи и отчёт публикуются артефактом.
+- `.github/workflows/deploy.yml`: только успешный CI после push актуального commit в main. Выгружает архив ровно этого commit на подготовленный Ubuntu VPS по SSH (проверка host key), запускает `deploy/release.sh`, проверяет HTTPS readiness.
+- `compose.prod.yml`: production-сборка React + Express, PostgreSQL, Prometheus, Node Exporter, Grafana. Все опубликованные порты контейнеров привязаны к 127.0.0.1; внешний HTTPS — host Nginx. Настройки и секреты вне репозитория в `/opt/musnews/shared/.env`; пример — `deploy/production.env.example`. Пароли БД — случайный hex без спецсимволов, чтобы DATABASE_URL был корректным.
+- `GET /api/v1/ready` проверяет БД, `GET /api/v1/health` — живость API. `/metrics` доступен внутри сети Compose, Nginx не проксирует его наружу.
+- Логи JSON: `journalctl CONTAINER_TAG=musnews/musnews-backend-1 --since today`; либо `docker compose ... logs backend`. Настройка хранения — `deploy/journald-musnews.conf`. Dashboard: SSH tunnel `ssh -L 3001:127.0.0.1:3001 -L 9090:127.0.0.1:9090 deploy@SERVER`.
+
+Локальные проверки с тестовой БД (не production):
+
+```bash
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run test:unit
+# Linux/macOS shell. TEST_DATABASE_URL должен указывать на отдельную
+# мигрированную БД с демонстрационными аккаунтами:
+TEST_DATABASE_URL='postgresql://musnews:...@127.0.0.1:5432/musnews_test?schema=public' npm run test:api
+VITE_API_URL=http://127.0.0.1:3000/api/v1 npm run build
+npx playwright install chromium
+# API запущен с FRONTEND_ORIGIN=http://127.0.0.1:4173:
+npm run test:frontend
+```
+
+RSS: импорт из ветки `backend/rss-news-bookmarks` адаптирован к основному API. Оператор задаёт доверенные HTTPS-домены через `RSS_ALLOWED_HOSTS` (только авторизованные источники без приватных адресов). В тестах разрешён локальный fixture. Регистрация источника: `npm --workspace backend run rss:source -- "Имя" "https://ДОВЕРЕННЫЙ-ДОМЕН/feed.xml"`. Импорт: `POST /api/v1/admin/rss/sources/{id}/import` с JWT администратора. Дедупликация по источнику и хешу ID. Внешние источники не настроены по умолчанию; публичный парсер не включает автоматический сбор RSS.
+
+В production seed никогда не запускается автоматически. Для закрытого учебного стенда допускается однократное заполнение пустой БД с разными сильными 20+ символьными `DEMO_SEED_PASSWORD` и `DEMO_ADMIN_PASSWORD` (не более 72 байт), не публикуйте их. Это демо-данные. Для настоящего сервиса необходима отдельная процедура первичного администратора и редакционного наполнения.
+
+### Нагрузка (неделя 2)
+
+После миграций/seed запустите backend на локальном тестовом стенде и выполните `npm run test:load`.
+Сценарий ограничен loopback, выполняет три раунда по 120 измеряемых GET /api/v1/home (6 клиентов, 6 прогревочных запросов на раунд), проверяет HTTP 200 и JSON, выводит p50/p95, максимум, RPS и ошибки. Любая ошибка завершает команду ненулевым кодом. В CI сценарий работает против Express и PostgreSQL и журнал сохраняется в артефакте `musnews-test-evidence` как `load-ci.log`. Результат изолированного прогона тестировщика с Prisma-фикстурой нельзя считать измерением production.

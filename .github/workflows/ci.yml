@@ -1,0 +1,86 @@
+name: MusNews CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://musnews:musnews_test@127.0.0.1:5432/musnews_test?schema=public
+      TEST_DATABASE_URL: postgresql://musnews:musnews_test@127.0.0.1:5432/musnews_test?schema=public
+      JWT_SECRET: ci-only-do-not-use-in-production-12345
+      FRONTEND_ORIGIN: http://127.0.0.1:4173
+      VITE_API_URL: http://127.0.0.1:3000/api/v1
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: musnews_test
+          POSTGRES_USER: musnews
+          POSTGRES_PASSWORD: musnews_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U musnews -d musnews_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Dependencies
+        run: npm ci --include=dev
+      - name: Prisma, migrations and seed
+        run: |
+          set -o pipefail
+          (npm run db:validate && npm run db:generate && npm run db:migrate && npm run db:seed && npm run db:seed && npm run test:clean-db) 2>&1 | tee database-ci.log
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          npm run test:unit 2>&1 | tee unit-ci.log
+      - name: API integration
+        run: |
+          set -o pipefail
+          npm run test:api 2>&1 | tee api-ci.log
+      - name: Build frontend
+        env:
+          NODE_ENV: production
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end smoke and frontend integration
+        run: |
+          set -Eeuo pipefail
+          npm run start > backend-ci.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3000/api/v1/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/api/v1/ready
+          npm run test:smoke 2>&1 | tee smoke-ci.log
+          npm run test:load 2>&1 | tee load-ci.log
+          npm run test:frontend 2>&1 | tee frontend-ci.log
+      - name: Validate deployment and monitoring configuration
+        run: |
+          docker compose --env-file deploy/production.env.example -f compose.prod.yml config -q
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: musnews-test-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            *-ci.log
+            frontend/playwright-report/
+            frontend/test-results/

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import EventMap from '../components/EventMap.jsx';
 import FanModeBurst from '../components/FanModeBurst.jsx';
+import PostSource from '../components/PostSource.jsx';
 import { fallbackHomeData, loadHomeData } from '../api/home.js';
 import { updateSubscription } from '../api/subscriptions.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -121,6 +122,7 @@ function PostCard({ post, bookmarked, selectedReaction, subscriptions, onBookmar
       <div className="post-card__copy">
         <h2>{post.title}</h2>
         <p>{post.body}</p>
+        <PostSource post={post} />
         {post.mentions?.length > 0 && (
           <div className="post-card__mentions" aria-label="Отмеченные артисты">
             <span>Отмечены:</span>

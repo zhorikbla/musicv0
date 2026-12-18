@@ -11,3 +11,6 @@ coverage/
 backend/prisma/dev.db*
 frontend/public/media/posts/videos/*
 !frontend/public/media/posts/videos/.gitkeep
+
+frontend/test-results/
+frontend/playwright-report/

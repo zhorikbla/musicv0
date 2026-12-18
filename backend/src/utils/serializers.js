@@ -17,6 +17,7 @@ export function serializePost(post, viewerId = null) {
     title: post.title,
     body: post.body,
     sourceUrl: post.sourceUrl,
+    rssSource: post.rssSource ? { id: post.rssSource.id, name: post.rssSource.name } : null,
     eventUrl: post.eventUrl,
     publishedAt: post.publishedAt,
     time: `${post.publishedAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' })} · ${categoryLabels[post.category]}`,
@@ -65,6 +66,7 @@ export function serializeEvent(event, viewerId = null, viewerRole = null) {
 }
 
 export const postInclude = {
+  rssSource: { select: { id: true, name: true } },
   artistAuthor: true,
   communityAuthor: true,
   adminAuthor: { select: { id: true, username: true } },
