@@ -14,7 +14,7 @@ export const openapi = {
   servers: [{ url: '/api/v1' }],
   tags: [{ name: 'Auth' }, { name: 'Content' }, { name: 'Events' }, { name: 'Account' }, { name: 'Admin' }],
   paths: [
-    route('/health', 'get', 'Проверка API'), route('/home', 'get', 'Данные главной'),
+    route('/health', 'get', 'Проверка API'), route('/ready', 'get', 'Проверка доступности БД'), route('/admin/rss/sources/{id}/import', 'post', 'Импорт разрешённого RSS', true), route('/home', 'get', 'Данные главной'),
     route('/auth/register', 'post', 'Регистрация'), route('/auth/login', 'post', 'Вход'), route('/auth/me', 'get', 'Текущий пользователь', true),
     route('/profile', 'get', 'Профиль', true), route('/profile', 'patch', 'Изменить профиль', true), route('/profile/theme', 'patch', 'Изменить тему', true), route('/profile/password', 'patch', 'Изменить пароль', true),
     route('/artists', 'get', 'Список артистов'), route('/artists/{slug}', 'get', 'Карточка артиста'), route('/artists/{id}/subscribe', 'post', 'Подписаться на артиста', true), route('/artists/{id}/subscribe', 'delete', 'Отписаться от артиста', true), route('/artist-verifications', 'post', 'Заявка артиста', true), route('/artist-verifications/me', 'get', 'Мои заявки артиста', true),
@@ -30,3 +30,16 @@ export const openapi = {
     responses: { Error: { description: 'Ошибка', content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: {} } } } } } } } },
   },
 };
+
+
+// Feed and private bookmarks share the same opaque cursor pagination.
+const pagingParameters = (defaultLimit) => [
+  { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: defaultLimit } },
+  { name: 'cursor', in: 'query', description: 'Непрозрачный nextCursor предыдущей страницы', schema: { type: 'string' } },
+];
+openapi.paths['/posts'].get.parameters = [
+  ...pagingParameters(15),
+  { name: 'mode', in: 'query', schema: { type: 'string', enum: ['all', 'fan'], default: 'all' } },
+  { name: 'category', in: 'query', schema: { type: 'string', enum: ['NEWS', 'RELEASE', 'ANNOUNCEMENT'] } },
+];
+openapi.paths['/bookmarks'].get.parameters = pagingParameters(20);

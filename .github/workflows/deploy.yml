@@ -1,0 +1,100 @@
+name: MusNews CD
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  staging:
+    name: Temporary deployment and monitoring
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy exact tested revision and verify monitoring
+        run: bash deploy/staging.sh
+      - name: Install browser for dashboard evidence
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Capture Grafana dashboard
+        continue-on-error: true
+        run: |
+          npm ci --include=dev
+          npx playwright install --with-deps chromium
+          set -a
+          source "$RUNNER_TEMP/musnews-staging.env"
+          set +a
+          node deploy/capture-grafana.mjs
+      - name: Collect logs and stop temporary deployment
+        if: always()
+        run: bash deploy/staging.sh --cleanup
+      - name: Save deployment and monitoring evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: musnews-deploy-evidence
+          path: staging-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  deploy:
+    name: Remote deployment (optional)
+    needs: staging
+    # Disabled by default; enable only when the team actually has its server.
+    if: vars.MUSNEWS_REMOTE_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/week2-ci-cd'
+    concurrency:
+      group: musnews-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Skip a superseded week2-ci-cd revision
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.sha }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/week2-ci-cd" --jq .object.sha)
+          if [[ "$current" == "$REVISION" ]]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "deploy=false" >> "$GITHUB_OUTPUT"; fi
+      - name: SSH setup and exact tested release
+        if: steps.freshness.outputs.deploy == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/musnews
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/musnews' EXIT
+          host="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_opts=(-i ~/.ssh/musnews -o StrictHostKeyChecking=yes -o BatchMode=yes)
+          git archive --format=tar.gz -o release.tar.gz "$REVISION"
+          # The release is immutable by commit ID; extracting into a new folder leaves live config untouched.
+          ssh "${ssh_opts[@]}" "$host" "mkdir -p /opt/musnews/releases/$REVISION"
+          scp "${ssh_opts[@]}" release.tar.gz "$host:/opt/musnews/releases/$REVISION/release.tar.gz"
+          ssh "${ssh_opts[@]}" "$host" "cd /opt/musnews/releases/$REVISION && tar -xzf release.tar.gz && rm release.tar.gz && bash deploy/release.sh '$REVISION'"
+      - name: Public HTTPS readiness check
+        if: steps.freshness.outputs.deploy == 'true'
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$PUBLIC_URL" == https://* ]]
+          curl -fsS --retry 5 --retry-delay 3 --max-time 15 "${PUBLIC_URL%/}/api/v1/ready"
+          curl -fsS --max-time 15 "${PUBLIC_URL%/}/" >/dev/null

@@ -1,0 +1,28 @@
+groups:
+  - name: musnews
+    rules:
+      - alert: ApiDown
+        expr: up{job="musnews"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "API недоступен для Prometheus" }
+      - alert: DatabaseDown
+        expr: musnews_db_ready == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "PostgreSQL не отвечает" }
+      - alert: HighErrorRate
+        expr: sum(rate(musnews_http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(musnews_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Доля ответов 5xx выше 5%" }
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum by (le)(rate(musnews_http_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "p95 длительности API больше 1 с" }
+      - alert: HighHostMemory
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.85
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "На VM используется больше 85% памяти" }

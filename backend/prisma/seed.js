@@ -46,7 +46,7 @@ const ids = {
 
 const fixedDate = (value) => new Date(value);
 
-async function seedUsers(passwordHash) {
+async function seedUsers(passwordHash, adminHash = passwordHash) {
   const users = [
     { id: ids.admin, username: 'admin', email: 'admin@musnews.local', role: 'ADMIN', theme: 'DARK', bio: 'Администратор демонстрационного стенда.' },
     { id: ids.listener, username: 'listener', email: 'listener@musnews.local', role: 'USER', theme: 'LIGHT', bio: 'Слушатель с подписками для проверки FAN MODE.' },
@@ -58,10 +58,11 @@ async function seedUsers(passwordHash) {
   ];
 
   for (const user of users) {
+    const hash = user.role === "ADMIN" ? adminHash : passwordHash;
     await prisma.user.upsert({
       where: { id: user.id },
-      update: { ...user, passwordHash },
-      create: { ...user, passwordHash },
+      update: { ...user, passwordHash: hash },
+      create: { ...user, passwordHash: hash },
     });
   }
 }
@@ -491,8 +492,15 @@ async function seedSystemData() {
 }
 
 async function main() {
-  const passwordHash = await bcrypt.hash('MusNewsDemo2026!', 10);
-  await seedUsers(passwordHash);
+  const password = process.env.DEMO_SEED_PASSWORD || 'MusNewsDemo2026!';
+  const adminPassword = process.env.DEMO_ADMIN_PASSWORD || password;
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.DEMO_ADMIN_PASSWORD || adminPassword === password || password.length < 20 || adminPassword.length < 20 || Buffer.byteLength(password) > 72 || Buffer.byteLength(adminPassword) > 72) throw new Error('Production demo seed requires distinct strong DEMO_SEED_PASSWORD and DEMO_ADMIN_PASSWORD (20+ characters, max 72 bytes).');
+    if (await prisma.user.count()) throw new Error('Production demo seed is allowed only on an empty users table.');
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  const adminHash = adminPassword === password ? passwordHash : await bcrypt.hash(adminPassword, 10);
+  await seedUsers(passwordHash, adminHash);
   await seedArtistsAndCommunities();
   await seedPosts();
   await seedPlacesAndEvents();

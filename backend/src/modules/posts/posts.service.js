@@ -1,6 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/app-error.js';
-import { clampLimit } from '../../utils/validation.js';
+import { afterCursor, paginate } from '../../utils/pagination.js';
 import { postInclude, serializePost } from '../../utils/serializers.js';
 
 const DEFAULT_REACTIONS = ['Завоз', 'Некстап', 'Мимо'];
@@ -37,9 +37,12 @@ function canManagePost(user, post) {
     || post.communityAuthor?.ownerUserId === user.id;
 }
 
+function visiblePosts() {
+  return { moderationState: 'VISIBLE', publishedAt: { lte: new Date() } };
+}
+
 export async function listPosts(query, viewer) {
-  const limit = clampLimit(query.limit, 15, 30);
-  const mode = query.mode === 'fan' ? 'fan' : 'all';
+  const { limit, mode, category, cursor } = query;
   if (mode === 'fan' && !viewer) throw new AppError(401, 'AUTH_REQUIRED', 'Для FAN MODE необходимо войти');
   let fanWhere;
   if (mode === 'fan') {
@@ -57,23 +60,21 @@ export async function listPosts(query, viewer) {
   }
   const posts = await prisma.post.findMany({
     where: {
-      moderationState: 'VISIBLE',
-      ...(query.category && ['NEWS', 'RELEASE', 'ANNOUNCEMENT'].includes(query.category) ? { category: query.category } : {}),
+      ...visiblePosts(),
+      ...(category ? { category } : {}),
+      AND: [afterCursor(cursor, 'publishedAt', 'id')],
       ...(fanWhere || {}),
     },
     include: postInclude,
     orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
   });
-  const hasMore = posts.length > limit;
-  const pageItems = posts.slice(0, limit);
-  return { data: pageItems.map((post) => serializePost(post, viewer?.id)), page: { nextCursor: hasMore ? pageItems.at(-1).id : null, hasMore } };
+  return paginate(posts, limit, 'publishedAt', 'id', (post) => serializePost(post, viewer?.id));
 }
 
 export async function getPost(id, viewer) {
   const post = await prisma.post.findUnique({ where: { id }, include: postInclude });
-  if (!post || (post.moderationState === 'HIDDEN' && viewer?.role !== 'ADMIN')) throw new AppError(404, 'POST_NOT_FOUND', 'Публикация не найдена');
+  if (!post || (viewer?.role !== 'ADMIN' && (post.moderationState === 'HIDDEN' || post.publishedAt > new Date()))) throw new AppError(404, 'POST_NOT_FOUND', 'Публикация не найдена');
   return serializePost(post, viewer?.id);
 }
 
@@ -134,15 +135,24 @@ export function removeReaction(userId, postId) {
 }
 
 export async function setBookmark(userId, postId, bookmarked) {
-  const post = await prisma.post.findFirst({ where: { id: postId, moderationState: 'VISIBLE' }, select: { id: true } });
-  if (!post) throw new AppError(404, 'POST_NOT_FOUND', 'Публикация не найдена');
-  if (bookmarked) return prisma.bookmark.upsert({ where: { userId_postId: { userId, postId } }, update: {}, create: { userId, postId } });
-  return prisma.bookmark.deleteMany({ where: { userId, postId } });
+  if (!bookmarked) return prisma.bookmark.deleteMany({ where: { userId, postId } });
+  return prisma.$transaction(async (transaction) => {
+    const post = await transaction.post.findFirst({ where: { id: postId, ...visiblePosts() }, select: { id: true } });
+    if (!post) throw new AppError(404, 'POST_NOT_FOUND', 'Публикация не найдена');
+    return transaction.bookmark.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+  });
 }
 
-export async function getBookmarks(user) {
-  const bookmarks = await prisma.bookmark.findMany({ where: { userId: user.id, post: { moderationState: 'VISIBLE' } }, orderBy: { createdAt: 'desc' }, include: { post: { include: postInclude } } });
-  return bookmarks.map(({ post }) => serializePost(post, user.id));
+export async function getBookmarks(user, { cursor, limit }) {
+  const bookmarks = await prisma.bookmark.findMany({
+    where: { userId: user.id, post: visiblePosts(), ...afterCursor(cursor, 'createdAt', 'postId') },
+    include: { post: { include: postInclude } },
+    orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }],
+    take: limit + 1,
+  });
+  return paginate(bookmarks, limit, 'createdAt', 'postId', ({ post, createdAt }) => ({
+    ...serializePost(post, user.id), bookmarkedAt: createdAt,
+  }));
 }
 
 export async function getAvailableAuthors(user) {

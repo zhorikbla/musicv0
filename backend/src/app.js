@@ -13,6 +13,10 @@ import { eventsRouter } from './modules/events/events.routes.js';
 import { discoveryRouter } from './modules/discovery/discovery.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { openapi } from './openapi.js';
+import { prisma } from './config/prisma.js';
+import { rssRouter } from './modules/rss/rss.routes.js';
+import { requestLogger } from './middleware/request-logger.js';
+import { metricsText } from './utils/metrics.js';
 
 export const app = express();
 const allowedOrigins = new Set([env.FRONTEND_ORIGIN]);
@@ -23,12 +27,25 @@ if (env.NODE_ENV !== 'production') {
 }
 
 app.disable('x-powered-by');
+// Only the explicitly configured reverse proxy is trusted.
+if (process.env.TRUST_PROXY === '2') app.set('trust proxy', 2);
+app.use(requestLogger);
 app.use(cors({ origin(origin, callback) { callback(null, !origin || allowedOrigins.has(origin)); } }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/v1/health', (request, response) => {
   response.json({ data: { status: 'ok', service: 'musnews-api' } });
 });
+app.get('/api/v1/ready', async (request, response) => {
+  try { await prisma.$queryRaw`SELECT 1`; response.json({ data: { status: 'ready' } }); }
+  catch { response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'База недоступна', details: null } }); }
+});
+app.get('/metrics', async (request, response) => {
+  let dbReady = 1;
+  try { await prisma.$queryRaw`SELECT 1`; } catch { dbReady = 0; }
+  response.type('text/plain; version=0.0.4; charset=utf-8').send(metricsText() + '# TYPE musnews_db_ready gauge\n' + 'musnews_db_ready ' + dbReady + '\n');
+});
+app.use('/api/v1', rssRouter);
 app.get('/api/v1/openapi.json', (request, response) => response.json(openapi));
 app.get('/api/docs', (request, response) => response.type('html').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>MusNews API</title><style>body{font:16px system-ui;max-width:900px;margin:40px auto;padding:0 20px;background:#101111;color:#eee}a{color:#eaff00}code{background:#242525;padding:4px 7px;border-radius:6px}</style><h1>MusNews API</h1><p>OpenAPI 3.1 доступен в <a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a>.</p><p>Импортируйте этот URL в Swagger Editor, Bruno, Postman или Insomnia.</p></html>`));
 

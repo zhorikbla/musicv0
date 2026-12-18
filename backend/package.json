@@ -12,7 +12,10 @@
     "db:seed": "dotenv -e ../.env -- prisma db seed",
     "db:validate": "dotenv -e ../.env.example -- prisma validate",
     "test:smoke": "node scripts/smoke.js",
-    "test:clean-db": "node scripts/check-clean-db.js"
+    "test:clean-db": "node scripts/check-clean-db.js",
+    "test:unit": "node --test test/rss.parser.test.js test/metrics.test.js test/pagination.test.js",
+    "test:integration": "node --test --test-concurrency=1 test/api.integration.test.js test/posts.api.test.js",
+    "rss:source": "node src/modules/rss/register-source.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -24,6 +27,7 @@
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
+    "rss-parser": "^3.13.0",
     "zod": "^4.1.13"
   },
   "devDependencies": {

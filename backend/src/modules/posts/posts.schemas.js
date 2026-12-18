@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mediaPathSchema } from '../../utils/validation.js';
+import { paginationFields } from '../../utils/pagination.js';
 
 const authorSchema = z.object({
   type: z.enum(['ADMIN', 'ARTIST', 'COMMUNITY']),
@@ -42,3 +43,13 @@ export const updatePostSchema = z.object({
 }).refine((value) => Object.keys(value).length > 0, 'Нет изменений');
 
 export const reactionSchema = z.object({ optionId: z.string().uuid() });
+
+// The cursor is an opaque date + UUID pair from the preceding response.
+export const postsQuery = z.strictObject({
+  ...paginationFields,
+  limit: paginationFields.limit.removeDefault().default(15),
+  mode: z.enum(['all', 'fan']).default('all'),
+  category: z.enum(['NEWS', 'RELEASE', 'ANNOUNCEMENT']).optional(),
+});
+export const bookmarksQuery = z.strictObject(paginationFields);
+export const postParams = z.object({ id: z.uuid() });

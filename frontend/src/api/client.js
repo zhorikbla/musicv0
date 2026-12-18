@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000/api/v1');
 
 export async function apiRequest(path, { token, body, headers, ...options } = {}) {
   const response = await fetch(`${API_URL}${path}`, {

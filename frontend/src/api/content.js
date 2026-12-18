@@ -22,8 +22,17 @@ export function saveBookmark(postId, bookmarked, token) {
 }
 
 export async function loadBookmarks(token, signal) {
-  const payload = await apiRequest('/bookmarks', { token, signal });
-  return payload.data;
+  const items = [];
+  let cursor;
+  do {
+    const payload = await apiRequest(withQuery('/bookmarks', { limit: 50, cursor }), { token, signal });
+    items.push(...payload.data);
+    if (!payload.page?.hasMore) return items;
+    const next = payload.page.nextCursor;
+    if (!next || next === cursor) throw new Error('Некорректный курсор закладок');
+    cursor = next;
+  } while (cursor);
+  return items;
 }
 
 export async function loadPostAuthors(token) {

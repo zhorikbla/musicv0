@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: MusNews
+    type: file
+    folder: MusNews
+    options:
+      path: /var/lib/grafana/dashboards

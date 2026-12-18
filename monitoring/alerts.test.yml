@@ -1,0 +1,24 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="musnews",instance="backend:3000"}'
+        values: '0+0x8'
+      - series: 'musnews_db_ready{job="musnews",instance="backend:3000"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ApiDown
+        exp_alerts: []
+      - eval_time: 1m15s
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels: {job: musnews, instance: 'backend:3000', severity: critical}
+            exp_annotations: {summary: "API недоступен для Prometheus"}
+      - eval_time: 1m15s
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: {job: musnews, instance: 'backend:3000', severity: critical}
+            exp_annotations: {summary: "PostgreSQL не отвечает"}
