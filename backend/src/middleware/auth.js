@@ -3,7 +3,14 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../utils/app-error.js';
 
+export function optionalAuth(request, response, next) {
+  response.vary('Authorization');
+  if (request.get('authorization') === undefined) return next();
+  return requireAuth(request, response, next);
+}
+
 export async function requireAuth(request, response, next) {
+  response.set('Cache-Control', 'private, no-store');
   try {
     const authorization = request.get('authorization');
     if (!authorization?.startsWith('Bearer ')) {

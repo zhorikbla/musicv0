@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>MusNews — тестовая лента</title>
+    <link>https://example.com/musnews</link>
+    <description>Три вымышленные музыкальные новости для проверки импорта</description>
+    <item>
+      <guid isPermaLink="false">musnews-fixture-release</guid>
+      <title>Тест: вышел альбом «Север»</title>
+      <link>https://example.com/musnews/release</link>
+      <description><![CDATA[<p>В альбом вошли <b>четыре трека</b>.</p>]]></description>
+      <pubDate>Sat, 05 Dec 2026 10:00:00 +0300</pubDate>
+    </item>
+    <item>
+      <guid isPermaLink="false">musnews-fixture-concert</guid>
+      <title>Тест: концерт в Москве</title>
+      <link>https://example.com/musnews/concert</link>
+      <description>Организаторы объявили дату концерта.</description>
+      <pubDate>Fri, 04 Dec 2026 10:00:00 +0300</pubDate>
+    </item>
+    <item>
+      <title>Тест: премьера клипа</title>
+      <link>https://example.com/musnews/video</link>
+      <description>Группа представила видео на новый сингл.</description>
+      <pubDate>Thu, 03 Dec 2026 10:00:00 +0300</pubDate>
+    </item>
+  </channel>
+</rss>

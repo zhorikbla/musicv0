@@ -12,6 +12,8 @@
     "dev:backend": "npm --workspace backend run dev",
     "build": "npm --workspace frontend run build",
     "start": "npm --workspace backend run start",
+    "test": "npm --workspace backend test",
+    "rss:source": "npm --workspace backend run rss:source --",
     "db:generate": "npm --workspace backend run db:generate",
     "db:migrate": "npm --workspace backend run db:migrate",
     "db:migrate:dev": "npm --workspace backend run db:migrate:dev",

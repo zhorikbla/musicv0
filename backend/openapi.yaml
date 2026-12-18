@@ -1,0 +1,254 @@
+openapi: 3.1.0
+info:
+  title: MusNews — лента, RSS и избранное
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /posts:
+    get:
+      operationId: listPosts
+      summary: Список опубликованных новостей
+      description: FAN MODE требует JWT. Результат отсортирован от новых публикаций к старым.
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - name: mode
+          in: query
+          schema: { type: string, enum: [all, fan], default: all }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/PostCategory' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница ленты
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+  /posts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getPost
+      summary: Получить опубликованную новость
+      security: [{}, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Новость
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /posts/{id}/bookmark:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: saveBookmark
+      summary: Сохранить новость в избранное текущего пользователя
+      description: Повторное сохранение возвращает тот же результат.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/BookmarkState' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteBookmark
+      summary: Убрать новость из избранного текущего пользователя
+      description: Повторное удаление возвращает тот же результат.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/BookmarkState' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+  /bookmarks:
+    get:
+      operationId: listBookmarks
+      summary: Получить избранное текущего пользователя
+      description: Новости отсортированы по дате добавления в избранное, от недавних к старым.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница избранного
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  page: { $ref: '#/components/schemas/Page' }
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Post'
+                        - type: object
+                          required: [bookmarkedAt]
+                          properties:
+                            bookmarkedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+  /admin/rss/sources/{id}/import:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: importRssSource
+      summary: Импортировать новости из зарегистрированного источника
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Итоги импорта
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [sourceId, imported, duplicates, skipped]
+                    properties:
+                      sourceId: { type: string, format: uuid }
+                      imported: { type: integer, minimum: 0 }
+                      duplicates: { type: integer, minimum: 0 }
+                      skipped: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { description: Требуются права администратора, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: Ошибка загрузки или разбора RSS, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Значение `page.nextCursor` из предыдущего ответа.
+      schema: { type: string, maxLength: 128 }
+  responses:
+    ValidationError:
+      description: Некорректные параметры запроса
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    AuthError:
+      description: Требуется действующая сессия
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Ресурс не найден или недоступен
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    BookmarkState:
+      description: Текущее состояние закладки
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [bookmarked]
+                properties:
+                  bookmarked: { type: boolean }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+    PostCategory: { type: string, enum: [NEWS, RELEASE, ANNOUNCEMENT] }
+    ArtistReference:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+    Post:
+      type: object
+      required: [id, category, title, body, sourceUrl, rssSource, eventUrl, publishedAt, author, media, mentionedArtists, reactions, reactionOptionId, bookmarked]
+      properties:
+        id: { type: string, format: uuid }
+        category: { $ref: '#/components/schemas/PostCategory' }
+        title: { type: string }
+        body: { type: string }
+        sourceUrl: { type: [string, 'null'], format: uri }
+        eventUrl: { type: [string, 'null'] }
+        publishedAt: { type: string, format: date-time }
+        bookmarked: { type: boolean }
+        reactionOptionId: { type: [string, 'null'], format: uuid }
+        rssSource:
+          type: [object, 'null']
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        author:
+          type: object
+          required: [type, name]
+          properties:
+            type: { type: string, enum: [ARTIST, COMMUNITY, ADMIN] }
+            name: { type: string }
+            id: { type: string, format: uuid }
+            slug: { type: string }
+            isVerified: { type: boolean }
+        mentionedArtists:
+          type: array
+          items: { $ref: '#/components/schemas/ArtistReference' }
+        media:
+          type: array
+          items:
+            type: object
+            required: [type, path]
+            properties:
+              type: { type: string, enum: [IMAGE, VIDEO] }
+              path: { type: string }
+        reactions:
+          type: array
+          items:
+            type: object
+            required: [id, label, count]
+            properties:
+              id: { type: string, format: uuid }
+              label: { type: string }
+              count: { type: integer, minimum: 0 }
+    Page:
+      type: object
+      required: [nextCursor, hasMore]
+      properties:
+        nextCursor: { type: [string, 'null'] }
+        hasMore: { type: boolean }
+    PostPage:
+      type: object
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Post' }
+        page: { $ref: '#/components/schemas/Page' }

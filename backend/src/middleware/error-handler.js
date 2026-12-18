@@ -1,3 +1,6 @@
+import { AppError } from '../utils/app-error.js';
+import { logEvent } from '../utils/logger.js';
+
 export function notFoundHandler(request, response) {
   response.status(404).json({
     error: {
@@ -14,12 +17,24 @@ export function errorHandler(error, request, response, next) {
     return;
   }
 
-  console.error(error);
-  response.status(error.status ?? 500).json({
-    error: {
-      code: error.code ?? 'INTERNAL_ERROR',
-      message: error.status ? error.message : 'Внутренняя ошибка сервера',
-      details: error.details ?? null,
-    },
-  });
+  let apiError = error;
+  if (error.type === 'entity.parse.failed') {
+    apiError = new AppError(400, 'INVALID_JSON', 'Некорректное тело JSON');
+  } else if (error.type === 'entity.too.large') {
+    apiError = new AppError(413, 'BODY_TOO_LARGE', 'Тело запроса слишком большое');
+  } else if (!(error instanceof AppError)) {
+    apiError = new AppError(500, 'INTERNAL_ERROR', 'Внутренняя ошибка сервера');
+  }
+
+  const { status, code, message, details } = apiError;
+  if (status >= 500) {
+    logEvent('error', 'http.error', {
+      requestId: response.locals.requestId,
+      status,
+      code,
+      errorType: error.name,
+      causeCode: error.code,
+    });
+  }
+  response.status(status).json({ error: { code, message, details } });
 }

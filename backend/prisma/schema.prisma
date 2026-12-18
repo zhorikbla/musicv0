@@ -231,6 +231,8 @@ model Post {
   title                 String
   body                  String
   sourceUrl             String?
+  rssSourceId           String?             @db.Uuid
+  rssItemKey            String?             @db.Char(64)
   eventUrl              String?
   artistAuthorId        String?             @db.Uuid
   communityAuthorId     String?             @db.Uuid
@@ -245,6 +247,7 @@ model Post {
   communityAuthor       Community?          @relation("PostCommunityAuthor", fields: [communityAuthorId], references: [id])
   adminAuthor           User?               @relation("PostAdminAuthor", fields: [adminAuthorId], references: [id])
   moderator             User?               @relation("PostModerator", fields: [moderatedBy], references: [id], onDelete: SetNull)
+  rssSource             RssSource?          @relation(fields: [rssSourceId], references: [id], onDelete: Restrict)
   media                 PostMedia[]
   mentionedArtists      PostArtist[]
   reactionOptions       ReactionOption[]
@@ -252,12 +255,22 @@ model Post {
   bookmarks             Bookmark[]
 
   @@index([publishedAt])
+  @@unique([rssSourceId, rssItemKey])
   @@index([category, publishedAt])
   @@index([moderationState, publishedAt])
   @@index([artistAuthorId])
   @@index([communityAuthorId])
   @@index([adminAuthorId])
   @@map("posts")
+}
+
+model RssSource {
+  id    String @id @default(uuid()) @db.Uuid
+  name  String @db.VarChar(120)
+  url   String @unique @db.VarChar(2048)
+  posts Post[]
+
+  @@map("rss_sources")
 }
 
 model PostMedia {
@@ -332,6 +345,7 @@ model Bookmark {
 
   @@id([userId, postId])
   @@index([postId])
+  @@index([userId, createdAt, postId])
   @@map("bookmarks")
 }
 
