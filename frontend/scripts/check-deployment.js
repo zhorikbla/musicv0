@@ -54,7 +54,7 @@ try {
   await expect(page.getByText(posts[0].title,{exact:true}).first()).toBeVisible();
   await go('/posts/'+posts[0].id,'/posts/'+posts[0].id,'post');
   await expect(page.getByText(posts[0].title,{exact:true}).first()).toBeVisible();
-  await expect(page.getByText(/^Просмотры: /)).toBeVisible();
+  await expect(page.locator('.post-view-count')).toHaveText(/Просмотры:\s*\d+/, { timeout: 15000 }); await expect(page.locator('.post-view-count')).toBeVisible();
   await go('/events','/home','events','Афиша');
   await expect(page.getByText(home.events[0].title,{exact:true}).first()).toBeVisible();
   await go('/charts','/home','charts','Чарты');
