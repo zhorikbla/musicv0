@@ -11,7 +11,27 @@ exec 9>"$base/shared/deploy.lock"
 flock -w 900 9
 dc=(docker compose --project-name musnews --env-file "$base/shared/.env" -f "$release/compose.prod.yml")
 "${dc[@]}" config -q
-"${dc[@]}" build backend frontend
+
+build_service() {
+  local service="$1"
+  local attempt
+  for attempt in 1 2 3; do
+    if "${dc[@]}" build "$service"; then
+      return 0
+    fi
+    if [[ "$attempt" == 3 ]]; then
+      echo "Failed to build $service after $attempt attempts" >&2
+      return 1
+    fi
+    echo "Transient build failure for $service; retrying ($attempt/3)" >&2
+    sleep $((attempt * 15))
+  done
+}
+
+# The local VM has a constrained NAT link. Sequential builds avoid two npm
+# downloads competing for it, and bounded retries tolerate short TLS resets.
+build_service backend
+build_service frontend
 "${dc[@]}" up -d --wait postgres
 # Backup before applying migrations; only publish a complete file.
 umask 077
@@ -26,7 +46,7 @@ curl --fail --silent --show-error http://127.0.0.1:8080/ >/dev/null
 # Confirm the deployed observability stack, not just the application.
 curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:3001/api/health >/dev/null
 curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:9090/-/ready >/dev/null
-for i in {1..15}; do
+for _ in {1..15}; do
   if curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=up{job="musnews"} * on(instance) musnews_db_ready' | python3 -c 'import json,sys; items=json.load(sys.stdin)["data"]["result"]; sys.exit(0 if items and all(float(x["value"][1])==1 for x in items) else 1)'; then
     monitored=1
     break
