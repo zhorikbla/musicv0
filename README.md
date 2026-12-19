@@ -141,3 +141,21 @@ RSS: импорт из ветки `backend/rss-news-bookmarks` адаптиро�
 
 После миграций/seed запустите backend на локальном тестовом стенде и выполните `npm run test:load`.
 Сценарий ограничен loopback, выполняет три раунда по 120 измеряемых GET /api/v1/home (6 клиентов, 6 прогревочных запросов на раунд), проверяет HTTP 200 и JSON, выводит p50/p95, максимум, RPS и ошибки. Любая ошибка завершает команду ненулевым кодом. В CI сценарий работает против Express и PostgreSQL и журнал сохраняется в артефакте `musnews-test-evidence` как `load-ci.log`. Результат изолированного прогона тестировщика с Prisma-фикстурой нельзя считать измерением production.
+
+## Неделя 3: аналитика и улучшения
+
+Работа ведется в отдельной ветке `week3-analytics` на основе проверенной `week2-ci-cd`. CI выполняет миграции, тесты API и Playwright; постоянный сервер не требуется. Автоматический учебный CD недели 2 не запускается из новой ветки.
+
+- При успешной загрузке страницы публикации UI отправляет `POST /api/v1/posts/:id/read` с случайным UUID `eventId`. Повторная доставка того же ID не увеличивает число просмотров. Простое чтение API, лента, скрытые и будущие посты не считаются. Это открытия страниц, не уникальные пользователи и не прочтения до конца. Удаление поста каскадно удаляет его события.
+- События в PostgreSQL: ID события, ID поста, время UTC, признак авторизации. В структурированном логе `analytics.post_read` только ID поста и признак авторизации. Не сохраняются ID аккаунта, IP, cookie, токен или устройство. Отчет `GET /api/v1/admin/analytics?days=7|30` доступен только администратору. Верхние 10 публикаций, общий счетчик, гости/авторизованные. Окно отчета не является сроком хранения: для длительной эксплуатации нужна политика очистки.
+- В интерфейсе детали показываются просмотры; в админ-панели появился раздел «Аналитика», период 7/30 дней, обновление, пустое/ошибочное состояние. Недоступность аналитики не мешает чтению.
+- Публичный `GET /api/v1/home` кэшируется в памяти на 10 секунд, параллельные запросы объединяются. Заголовок X-MusNews-Cache: MISS/HIT/COALESCED; успешные мутации API (кроме событий просмотров) сбрасывают кэш, ошибки не кэшируются. Персональные ленты не кэшируются. В ленте, деталях и закладках Prisma загружает реакции/закладки только текущего читателя, оставляя общие счетчики реакций. Индексы по времени и публикации добавлены миграцией.
+- CI: `npm run test:unit`, `npm run test:api`, `npm run test:frontend`. В api-ci.log строки WEEK3_CACHE (фактические SQL-запросы MISS/HIT) и WEEK3_READS (контрольный сценарий). Тестовые открытия не являются статистикой реальной аудитории.
+
+## Week 4 — educational release
+
+Use the separate `week4-release` branch. CI runs all regression suites, non-destructive security probes against its own PostgreSQL, and a production-format single-origin bundle (Express serves React assets and history routes, API stays JSON). Local CI is not evidence that a public deployment is online.
+
+`render.yaml` describes a free web service and a private-access-only free PostgreSQL database for a temporary demonstration (database expires after 30 days; site may sleep). Create a New Blueprint in Render, select this repository and branch, verify both plans are Free ($0) before applying. Render generates three separate secrets for JWT and demo accounts; never publish them. Initial startup migrates and seeds only an empty user table. The service URL assigned by Render is the site URL; add `/api/docs` for API documentation or `/api/v1/ready` for database readiness.
+
+After deployment use `npx playwright install chromium` and `npm run test:deployed -- https://YOUR-APP.onrender.com`. It tests public API groups and real browser routes, including mobile size, plus optional authenticated flows when the test passwords are privately assigned to `DEPLOYED_USER_PASSWORD` and `DEPLOYED_ADMIN_PASSWORD` in the local environment. Save `frontend/test-results/deployed` screenshots and terminal log. No public admin credentials are committed. The Yandex Maps API key remains optional: without a valid referrer-restricted key, the app renders its fallback schematic rather than a live map.

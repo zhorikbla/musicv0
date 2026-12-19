@@ -1,9 +1,12 @@
 import cors from 'cors';
 import express from 'express';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { homeRouter } from './modules/home/home.routes.js';
+import { invalidateHomeCache } from './modules/home/home.service.js';
 import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
 import { profileRouter } from './modules/profile/profile.routes.js';
 import { artistsRouter } from './modules/artists/artists.routes.js';
@@ -28,10 +31,33 @@ if (env.NODE_ENV !== 'production') {
 
 app.disable('x-powered-by');
 // Only the explicitly configured reverse proxy is trusted.
-if (process.env.TRUST_PROXY === '2') app.set('trust proxy', 2);
+if (['1', '2'].includes(process.env.TRUST_PROXY)) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+const serveFrontend = process.env.SERVE_FRONTEND === '1';
+app.use((request, response, next) => {
+  response.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  });
+  next();
+});
+app.use('/api', (request, response, next) => {
+  response.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(requestLogger);
 app.use(cors({ origin(origin, callback) { callback(null, !origin || allowedOrigins.has(origin)); } }));
 app.use(express.json({ limit: '1mb' }));
+// Invalidate public data after successful content mutations, including RSS import.
+app.use('/api/v1', (request, response, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
+    && !/^\/posts\/[^/]+\/read\/?$/.test(request.path)) {
+    response.once('finish', () => {
+      if (response.statusCode >= 200 && response.statusCode < 300) invalidateHomeCache();
+    });
+  }
+  next();
+});
 
 app.get('/api/v1/health', (request, response) => {
   response.json({ data: { status: 'ok', service: 'musnews-api' } });
@@ -41,6 +67,7 @@ app.get('/api/v1/ready', async (request, response) => {
   catch { response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'База недоступна', details: null } }); }
 });
 app.get('/metrics', async (request, response) => {
+  if (serveFrontend) return notFoundHandler(request, response);
   let dbReady = 1;
   try { await prisma.$queryRaw`SELECT 1`; } catch { dbReady = 0; }
   response.type('text/plain; version=0.0.4; charset=utf-8').send(metricsText() + '# TYPE musnews_db_ready gauge\n' + 'musnews_db_ready ' + dbReady + '\n');
@@ -59,6 +86,18 @@ app.use('/api/v1', postsRouter);
 app.use('/api/v1', eventsRouter);
 app.use('/api/v1', discoveryRouter);
 app.use('/api/v1/admin', adminRouter);
+
+// The Render demo serves the compiled SPA and API from one HTTPS origin.
+// API mistakes never fall back to index.html, and no server files are exposed.
+if (serveFrontend) {
+  const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+  app.use('/api', notFoundHandler);
+  app.use(express.static(dist, { index: false, dotfiles: 'deny' }));
+  app.get(/.*/, (request, response, next) => {
+    if (/\.[^/]+$/.test(request.path) || /^\/(?:media|assets|metrics)(?:\/|$)/.test(request.path) || !request.accepts('html')) return next();
+    response.set('Cache-Control', 'no-cache').sendFile(join(dist, 'index.html'));
+  });
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

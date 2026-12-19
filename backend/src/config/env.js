@@ -8,8 +8,8 @@ dotenv.config({ path: resolve(currentDirectory, '../../../.env'), quiet: true })
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  BACKEND_PORT: z.coerce.number().int().positive().default(3000),
-  FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
+  BACKEND_PORT: z.coerce.number().int().positive().default(Number(process.env.PORT || 3000)),
+  FRONTEND_ORIGIN: z.string().url().default(process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173'),
   JWT_SECRET: z.string().min(32),
 });
 

@@ -23,7 +23,8 @@
     "test:unit": "npm --workspace backend run test:unit",
     "test:api": "npm --workspace backend run test:integration",
     "test:frontend": "npm --workspace frontend run test:integration",
-    "test:load": "node backend/scripts/load-home.js"
+    "test:load": "node backend/scripts/load-home.js",
+    "test:deployed": "npm --workspace frontend run test:deployed --"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

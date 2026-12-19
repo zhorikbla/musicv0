@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mediaPathSchema, slugSchema } from '../../utils/validation.js';
+import { httpUrlSchema, mediaPathSchema, slugSchema } from '../../utils/validation.js';
 
 const eventAuthorSchema = z.object({
   type: z.enum(['ADMIN', 'ARTIST', 'COMMUNITY']),
@@ -18,7 +18,7 @@ const eventFields = {
   artistIds: z.array(z.string().uuid()).min(1).max(50),
   priceMin: z.coerce.number().min(0).nullable().optional(),
   priceMax: z.coerce.number().min(0).nullable().optional(),
-  ticketUrl: z.string().url(),
+  ticketUrl: httpUrlSchema,
   ageRestriction: z.string().trim().max(40).nullable().optional(),
 };
 

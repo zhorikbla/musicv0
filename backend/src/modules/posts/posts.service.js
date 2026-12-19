@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/app-error.js';
 import { afterCursor, paginate } from '../../utils/pagination.js';
-import { postInclude, serializePost } from '../../utils/serializers.js';
+import { postIncludeForViewer, serializePost } from '../../utils/serializers.js';
 
 const DEFAULT_REACTIONS = ['Завоз', 'Некстап', 'Мимо'];
 
@@ -65,7 +65,7 @@ export async function listPosts(query, viewer) {
       AND: [afterCursor(cursor, 'publishedAt', 'id')],
       ...(fanWhere || {}),
     },
-    include: postInclude,
+    include: postIncludeForViewer(viewer?.id),
     orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
   });
@@ -73,7 +73,7 @@ export async function listPosts(query, viewer) {
 }
 
 export async function getPost(id, viewer) {
-  const post = await prisma.post.findUnique({ where: { id }, include: postInclude });
+  const post = await prisma.post.findUnique({ where: { id }, include: postIncludeForViewer(viewer?.id) });
   if (!post || (viewer?.role !== 'ADMIN' && (post.moderationState === 'HIDDEN' || post.publishedAt > new Date()))) throw new AppError(404, 'POST_NOT_FOUND', 'Публикация не найдена');
   return serializePost(post, viewer?.id);
 }
@@ -90,7 +90,7 @@ export async function createPost(user, input) {
         mentionedArtists: { create: mentionedArtistIds.map((artistId) => ({ artistId })) },
         reactionOptions: { create: reactionLabels.map((label, sortOrder) => ({ label, sortOrder, isDefault: !input.reactionLabels?.length })) },
       },
-      include: postInclude,
+      include: postIncludeForViewer(user.id),
     });
     return serializePost(post, user.id);
   });
@@ -111,7 +111,7 @@ export async function updatePost(user, id, input) {
       if (mentionedArtistIds.length) await transaction.postArtist.createMany({ data: mentionedArtistIds.map((artistId) => ({ postId: id, artistId })) });
     }
     const { media, mentionedArtistIds: ignoredMentions, ...data } = input;
-    const post = await transaction.post.update({ where: { id }, data, include: postInclude });
+    const post = await transaction.post.update({ where: { id }, data, include: postIncludeForViewer(user.id) });
     return serializePost(post, user.id);
   });
 }
@@ -146,7 +146,7 @@ export async function setBookmark(userId, postId, bookmarked) {
 export async function getBookmarks(user, { cursor, limit }) {
   const bookmarks = await prisma.bookmark.findMany({
     where: { userId: user.id, post: visiblePosts(), ...afterCursor(cursor, 'createdAt', 'postId') },
-    include: { post: { include: postInclude } },
+    include: { post: { include: postIncludeForViewer(user.id) } },
     orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }],
     take: limit + 1,
   });

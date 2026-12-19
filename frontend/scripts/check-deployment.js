@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium, expect } from '@playwright/test';
+
+const origin = new URL(process.argv[2] || process.env.DEPLOYED_URL || 'http://127.0.0.1:3000').origin;
+const api = origin + '/api/v1';
+const dir = resolve(process.env.DEPLOYMENT_EVIDENCE_DIR || 'test-results/deployed');
+await mkdir(dir, {recursive:true});
+let count = 0;
+async function get(path, expected = 200, token) {
+  const res = await fetch(api + path, {headers:token ? {Authorization:'Bearer '+token} : {}, signal:AbortSignal.timeout(120000)});
+  assert.equal(res.status,expected,path);
+  count++;
+  return res.json();
+}
+const ready = await get('/ready');
+assert.equal(ready.data.status,'ready');
+await get('/health');
+const spec = await get('/openapi.json');
+assert.ok(spec.paths['/admin/analytics']);
+const docs = await fetch(origin+'/api/docs');
+assert.equal(docs.status,200); assert.match(await docs.text(), /OpenAPI/);
+const home = (await get('/home')).data;
+const posts = (await get('/posts?limit=5')).data;
+const artists = (await get('/artists?limit=5')).data;
+const communities = (await get('/communities?limit=5')).data;
+const events = (await get('/events?limit=5')).data;
+const charts = (await get('/charts')).data;
+for (const data of [posts,artists,communities,events,charts]) assert.ok(data.length);
+assert.ok(home.events.length && home.weeklyCharts.length);
+await get('/posts/'+posts[0].id);
+await get('/artists/'+artists[0].slug);
+await get('/communities/'+communities[0].slug);
+await get('/events/'+events[0].slug);
+await get('/charts/TRACKS'); await get('/charts/ALBUMS');
+await get('/search?q='+encodeURIComponent(artists[0].name));
+await get('/profile',401); await get('/admin/analytics',401); await get('/release-missing',404);
+assert.equal((await fetch(origin+'/metrics')).status,404);
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_PATH} : {});
+const page = await browser.newPage({viewport:{width:1440,height:900}});
+const errors = [];
+page.on('pageerror',error => errors.push(error.message));
+async function go(path, responsePath, name, heading) {
+  const pending = page.waitForResponse(r => r.url().startsWith(api+responsePath) && r.ok(), {timeout:30000});
+  const response = await page.goto(origin+path);
+  assert.ok(response.ok(),path);
+  await pending;
+  if (heading) await expect(page.getByRole('heading',{name:heading,exact:true}).first()).toBeVisible({timeout:15000});
+  await page.screenshot({path:resolve(dir,name+'.png')});
+}
+try {
+  await go('/','/home','home','Новости');
+  await expect(page.getByText(posts[0].title,{exact:true}).first()).toBeVisible();
+  await go('/posts/'+posts[0].id,'/posts/'+posts[0].id,'post');
+  await expect(page.getByText(posts[0].title,{exact:true}).first()).toBeVisible();
+  await expect(page.locator('.post-view-count')).toHaveText(/Просмотры:\s*\d+/, { timeout: 15000 }); await expect(page.locator('.post-view-count')).toBeVisible();
+  await go('/events','/home','events','Афиша');
+  await expect(page.getByText(home.events[0].title,{exact:true}).first()).toBeVisible();
+  await go('/charts','/home','charts','Чарты');
+  await expect(page.getByText(home.weeklyCharts[0].title,{exact:true}).first()).toBeVisible();
+  await go('/artists/'+artists[0].slug,'/artists/'+artists[0].slug,'artist');
+  await expect(page.getByText(artists[0].name,{exact:true}).first()).toBeVisible();
+  await go('/communities/'+communities[0].slug,'/communities/'+communities[0].slug,'community');
+  await expect(page.getByText(communities[0].name,{exact:true}).first()).toBeVisible();
+  await go('/events/'+events[0].slug,'/events/'+events[0].slug,'event');
+  await expect(page.getByRole('link',{name:'Билеты'})).toBeVisible();
+  await page.goto(origin+'/register'); await expect(page.getByRole('heading',{name:'Регистрация'})).toBeVisible();
+  await page.goto(origin+'/profile'); await expect(page).toHaveURL(/\/login$/);
+  await page.setViewportSize({width:390,height:844});
+  await go('/','/home','mobile','Новости');
+  await expect(page.getByText(posts[0].title,{exact:true}).first()).toBeVisible();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth + 2),'Mobile horizontal overflow');
+  if (process.env.DEPLOYED_USER_PASSWORD) {
+    await page.goto(origin+'/login');
+    await page.getByLabel('Email').fill('listener@musnews.local');
+    await page.getByLabel('Пароль',{exact:true}).fill(process.env.DEPLOYED_USER_PASSWORD);
+    await page.getByRole('button',{name:'Войти',exact:true}).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto(origin+'/profile');
+    await expect(page.getByText('@listener',{exact:true}).first()).toBeVisible();
+    await page.screenshot({path:resolve(dir,'profile.png')});
+    console.log('DEPLOYED_AUTH PASS listener login and profile');
+  } else console.log('DEPLOYED_AUTH SKIPPED (no test password supplied)');
+  if (process.env.DEPLOYED_ADMIN_PASSWORD) {
+    await page.evaluate(()=>localStorage.clear());
+    await page.goto(origin+'/login');
+    await page.getByLabel('Email').fill('admin@musnews.local');
+    await page.getByLabel('Пароль',{exact:true}).fill(process.env.DEPLOYED_ADMIN_PASSWORD);
+    await page.getByRole('button',{name:'Войти',exact:true}).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(origin+'/admin');
+    await page.getByRole('button',{name:'Аналитика',exact:true}).click();
+    await expect(page.getByLabel('Период')).toBeVisible();
+    await page.screenshot({path:resolve(dir,'analytics.png')});
+    console.log('DEPLOYED_ADMIN PASS admin login and analytics');
+  } else console.log('DEPLOYED_ADMIN SKIPPED (no admin test password supplied)');
+  assert.deepEqual(errors,[]);
+  console.log('DEPLOYED_OK '+JSON.stringify({origin,apiChecks:count,publicPages:9,mobile:true,privateMetrics:false,pageErrors:errors.length}));
+} finally { await browser.close(); }

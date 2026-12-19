@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mediaPathSchema, slugSchema } from '../../utils/validation.js';
+import { httpUrlSchema, mediaPathSchema, slugSchema } from '../../utils/validation.js';
 
 export const userStatusSchema = z.object({ status: z.enum(['ACTIVE', 'BLOCKED']) });
 export const adminArtistSchema = z.object({
@@ -30,8 +30,8 @@ export const venueSchema = z.object({
 });
 export const citySchema = z.object({ name: z.string().trim().min(2).max(100), slug: slugSchema });
 export const chartSchema = z.object({
-  title: z.string().trim().min(2).max(120).optional(), sourceName: z.string().trim().max(120).nullable().optional(), sourceUrl: z.string().url().nullable().optional(),
-  entries: z.array(z.object({ position: z.number().int().min(1).max(100), itemType: z.enum(['TRACK', 'ALBUM']), trackId: z.string().uuid().optional(), albumId: z.string().uuid().optional(), note: z.string().trim().max(300).nullable().optional(), platformUrl: z.string().url().nullable().optional() }).superRefine((item, context) => {
+  title: z.string().trim().min(2).max(120).optional(), sourceName: z.string().trim().max(120).nullable().optional(), sourceUrl: httpUrlSchema.nullable().optional(),
+  entries: z.array(z.object({ position: z.number().int().min(1).max(100), itemType: z.enum(['TRACK', 'ALBUM']), trackId: z.string().uuid().optional(), albumId: z.string().uuid().optional(), note: z.string().trim().max(300).nullable().optional(), platformUrl: httpUrlSchema.nullable().optional() }).superRefine((item, context) => {
     if (item.itemType === 'TRACK' ? !item.trackId || item.albumId : !item.albumId || item.trackId) context.addIssue({ code: 'custom', message: 'Некорректная ссылка на элемент чарта' });
   })).min(1).max(100),
 });

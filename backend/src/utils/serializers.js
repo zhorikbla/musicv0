@@ -77,6 +77,15 @@ export const postInclude = {
   bookmarks: true,
 };
 
+// Keep aggregate reaction counts, but fetch only the current viewer's relations.
+export function postIncludeForViewer(viewerId) {
+  return {
+    ...postInclude,
+    reactions: viewerId ? { where: { userId: viewerId }, select: { userId: true, optionId: true } } : false,
+    bookmarks: viewerId ? { where: { userId: viewerId }, select: { userId: true } } : false,
+  };
+}
+
 export const eventInclude = {
   city: true,
   venue: true,
