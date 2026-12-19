@@ -20,6 +20,7 @@ export async function search(query) {
 }
 
 export async function getCharts(type) {
+  if (type && !['TRACKS', 'ALBUMS'].includes(type.toUpperCase())) throw new AppError(400, 'VALIDATION_ERROR', 'Неизвестный тип чарта');
   const where = type ? { type: type.toUpperCase() } : undefined;
   return prisma.chart.findMany({ where, orderBy: { type: 'asc' }, include: { entries: { orderBy: { position: 'asc' }, include: { track: true, album: true } } } });
 }

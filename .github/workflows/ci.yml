@@ -69,6 +69,26 @@ jobs:
           npm run test:smoke 2>&1 | tee smoke-ci.log
           npm run test:load 2>&1 | tee load-ci.log
           npm run test:frontend 2>&1 | tee frontend-ci.log
+      - name: Check single-origin release bundle
+        env:
+          NODE_ENV: production
+          VITE_API_URL: /api/v1
+          SERVE_FRONTEND: "1"
+          BACKEND_PORT: "3100"
+          DEPLOYED_USER_PASSWORD: MusNewsDemo2026!
+          DEPLOYED_ADMIN_PASSWORD: MusNewsDemo2026!
+        run: |
+          set -Eeuo pipefail
+          npm run build
+          node backend/src/server.js > release-backend-ci.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3100/api/v1/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3100/api/v1/ready
+          npm run test:deployed -- http://127.0.0.1:3100 2>&1 | tee release-ci.log
       - name: Validate deployment and monitoring configuration
         run: |
           docker compose --env-file deploy/production.env.example -f compose.prod.yml config -q

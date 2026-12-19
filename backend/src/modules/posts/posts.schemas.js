@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mediaPathSchema } from '../../utils/validation.js';
+import { httpUrlSchema, eventLinkSchema, mediaPathSchema } from '../../utils/validation.js';
 import { paginationFields } from '../../utils/pagination.js';
 
 const authorSchema = z.object({
@@ -20,8 +20,8 @@ const commonPostFields = {
   category: z.enum(['NEWS', 'RELEASE', 'ANNOUNCEMENT']),
   title: z.string().trim().min(2).max(180),
   body: z.string().trim().min(1).max(10000),
-  sourceUrl: z.string().url().nullable().optional(),
-  eventUrl: z.string().trim().max(500).nullable().optional(),
+  sourceUrl: httpUrlSchema.nullable().optional(),
+  eventUrl: eventLinkSchema.nullable().optional(),
   mentionedArtistIds: z.array(z.string().uuid()).max(20).default([]),
   media: mediaSchema.default([]),
 };

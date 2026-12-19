@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:integration": "playwright test"
+    "test:integration": "playwright test",
+    "test:deployed": "node scripts/check-deployment.js"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

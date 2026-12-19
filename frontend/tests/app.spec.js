@@ -66,3 +66,20 @@ test('opening a publication records a view and admin can inspect analytics', asy
     await expect(page.getByRole('link', {name:post.title})).toBeVisible();
   } finally { await request.delete(api + '/posts/' + post.id, {headers}); }
 });
+
+test('stored markup in a news body is displayed as text, not executed', async ({page,request}) => {
+  const api = process.env.VITE_API_URL || 'http://127.0.0.1:3000/api/v1';
+  const login = await request.post(api + '/auth/login', {data:{email:'admin@musnews.local',password:'MusNewsDemo2026!'}});
+  const headers = {Authorization:'Bearer ' + (await login.json()).data.token};
+  const text = '<img src=x onerror="window.__musnewsXss=1">';
+  const create = await request.post(api + '/posts',{headers,data:{author:{type:'ADMIN'},category:'NEWS',title:'CI: security markup',body:text,media:[]}});
+  expect(create.status()).toBe(201);
+  const id = (await create.json()).data.post.id;
+  try {
+    await page.goto('/posts/' + id);
+    await expect(page.getByText(text,{exact:true})).toBeVisible();
+    await expect(page.getByText('Просмотры: 1',{exact:true})).toBeVisible();
+    expect(await page.evaluate(() => window.__musnewsXss)).toBeUndefined();
+    await expect(page.locator('img[src="x"]')).toHaveCount(0);
+  } finally { await request.delete(api + '/posts/' + id,{headers}); }
+});

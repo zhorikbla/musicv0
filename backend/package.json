@@ -13,9 +13,10 @@
     "db:validate": "dotenv -e ../.env.example -- prisma validate",
     "test:smoke": "node scripts/smoke.js",
     "test:clean-db": "node scripts/check-clean-db.js",
-    "test:unit": "node --test test/rss.parser.test.js test/metrics.test.js test/pagination.test.js test/async-cache.test.js",
-    "test:integration": "node --test --test-concurrency=1 test/api.integration.test.js test/posts.api.test.js test/analytics.api.test.js",
-    "rss:source": "node src/modules/rss/register-source.js"
+    "test:unit": "node --test test/rss.parser.test.js test/metrics.test.js test/pagination.test.js test/async-cache.test.js test/security.validation.test.js",
+    "test:integration": "node --test --test-concurrency=1 test/api.integration.test.js test/posts.api.test.js test/analytics.api.test.js test/security.api.test.js",
+    "rss:source": "node src/modules/rss/register-source.js",
+    "db:seed:empty": "node scripts/seed-if-empty.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

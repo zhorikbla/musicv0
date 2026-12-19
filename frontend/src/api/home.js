@@ -8,7 +8,7 @@ import {
 } from '../data/homeData.js';
 import { featured90 as fallbackFeatured90 } from '../data/featured90.js';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000/api/v1');
 
 export const fallbackHomeData = {
   artists: fallbackArtists,
