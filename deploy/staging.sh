@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Disposable GitHub-hosted CI runner only; never run teardown on production.
 set -Eeuo pipefail
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/week2-ci-cd ]] || {
-  echo "This script is for the temporary week2-ci-cd GitHub Actions runner only." >&2
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main ]] || {
+  echo "This script is for the temporary main-branch GitHub Actions runner only." >&2
   exit 1
 }
 cd "$(dirname "$0")/.."

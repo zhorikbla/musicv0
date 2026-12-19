@@ -61,7 +61,7 @@ jobs:
           npm run start > backend-ci.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          for i in {1..30}; do
+          for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:3000/api/v1/ready; then break; fi
             sleep 2
           done
@@ -86,8 +86,8 @@ jobs:
             frontend/test-results/
 
 
-  # Call CD from the exact tested commit, not a workflow on main.
+  # Deploy only the exact main revision that passed every verification above.
   delivery:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/week2-ci-cd'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy.yml

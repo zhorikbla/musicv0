@@ -111,7 +111,7 @@ docker-compose.yml        локальный PostgreSQL
 ## CI/CD, RSS, мониторинг (этап релиза)
 
 - `.github/workflows/ci.yml`: PostgreSQL 17, установка по lockfile, миграции, повторный seed, изолированная проверка чистой БД, RSS/unit, HTTP API, сборка, smoke, Playwright. Логи и отчёт публикуются артефактом.
-- `.github/workflows/deploy.yml`: вызывается из CI только после успешных тестов и push в `week2-ci-cd`. На временном runner разворачивает тот же SHA через Docker Compose, проверяет приложение, БД, Prometheus, Grafana и правила оповещений, сохраняет `musnews-deploy-evidence`, удаляет тестовые контейнеры и тома. Это учебный стенд, не постоянное публичное размещение. Отдельная SSH-доставка на подготовленный VPS отключена по умолчанию: только после настройки сервера и секретов окружения production включить переменную репозитория `MUSNEWS_REMOTE_DEPLOY_ENABLED=true`. Ветка main не используется.
+- `.github/workflows/deploy.yml`: вызывается из CI только после успешных тестов и push в `main`. Сначала на временном GitHub runner разворачивает тот же SHA через Docker Compose, проверяет приложение, БД, Prometheus, Grafana и правила оповещений, сохраняет `musnews-deploy-evidence`, удаляет тестовые контейнеры и тома. Затем тот же SHA разворачивается на зарегистрированном Ubuntu ARM64 runner. Постоянный деплой включается переменной репозитория `MUSNEWS_REMOTE_DEPLOY_ENABLED=true`; публичный адрес задаётся переменной `PUBLIC_URL`.
 - `compose.prod.yml`: production-сборка React + Express, PostgreSQL, Prometheus, Node Exporter, Grafana. Все опубликованные порты контейнеров привязаны к 127.0.0.1; внешний HTTPS — host Nginx. Настройки и секреты вне репозитория в `/opt/musnews/shared/.env`; пример — `deploy/production.env.example`. Пароли БД — случайный hex без спецсимволов, чтобы DATABASE_URL был корректным.
 - `GET /api/v1/ready` проверяет БД, `GET /api/v1/health` — живость API. `/metrics` доступен внутри сети Compose, Nginx не проксирует его наружу.
 - Логи JSON: `journalctl CONTAINER_TAG=musnews/musnews-backend-1 --since today`; либо `docker compose ... logs backend`. Настройка хранения — `deploy/journald-musnews.conf`. Dashboard: SSH tunnel `ssh -L 3001:127.0.0.1:3001 -L 9090:127.0.0.1:9090 deploy@SERVER`.
@@ -136,6 +136,12 @@ npm run test:frontend
 RSS: импорт из ветки `backend/rss-news-bookmarks` адаптирован к основному API. Оператор задаёт доверенные HTTPS-домены через `RSS_ALLOWED_HOSTS` (только авторизованные источники без приватных адресов). В тестах разрешён локальный fixture. Регистрация источника: `npm --workspace backend run rss:source -- "Имя" "https://ДОВЕРЕННЫЙ-ДОМЕН/feed.xml"`. Импорт: `POST /api/v1/admin/rss/sources/{id}/import` с JWT администратора. Дедупликация по источнику и хешу ID. Внешние источники не настроены по умолчанию; публичный парсер не включает автоматический сбор RSS.
 
 В production seed никогда не запускается автоматически. Для закрытого учебного стенда допускается однократное заполнение пустой БД с разными сильными 20+ символьными `DEMO_SEED_PASSWORD` и `DEMO_ADMIN_PASSWORD` (не более 72 байт), не публикуйте их. Это демо-данные. Для настоящего сервиса необходима отдельная процедура первичного администратора и редакционного наполнения.
+
+### Постоянный Ubuntu runner
+
+Runner устанавливается отдельным системным сервисом под непривилегированным пользователем из группы Docker. Его рабочие файлы не являются live-релизом: проверенный commit распаковывается в `/opt/musnews/releases/<SHA>`, а секреты хранятся только в `/opt/musnews/shared/.env` с правами `600`. Каталог `/opt/musnews/current` указывает на последний успешно проверенный релиз. Для локальной VirtualBox VM допустим `PUBLIC_URL` с `http://`; для публичного сервера используйте HTTPS.
+
+Для локальной VM пример host Nginx находится в `deploy/nginx-local-vm.conf.example`. Он публикует приложение на порту `80`, но не открывает Grafana, Prometheus, PostgreSQL или backend напрямую. Для настоящего домена используйте `deploy/nginx-host.conf.example` и выпустите TLS-сертификат.
 
 ### Нагрузка (неделя 2)
 
